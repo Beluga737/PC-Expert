@@ -262,21 +262,24 @@ namespace PCExpert
             PlaceProp("metal_office_desk", new Vector3(0f, 0f, 0.03f), 0f, 1f);
         }
 
+        public static readonly Vector3 LampBasePos = new Vector3(-0.84f, DeskTopY, 0.39f);
+        public const float LampYaw = 22f;
+        // Warm light source sits a bit below the shade opening so the lamp itself doesn't blow out.
+        public static readonly Vector3 LampHeadWorld = new Vector3(-0.585f, DeskTopY + 0.31f, 0.245f);
+
         private static void BuildProps()
         {
-            // desk lamp (left-back corner)
-            PlaceProp("desk_lamp_arm_01", new Vector3(-0.75f, DeskTopY, 0.39f), 12f, 0.62f);
+            // procedural desk lamp (clean articulated model, base sits flat on the desk)
+            InstantiatePart("DeskLamp", _roomRoot, LampBasePos, Quaternion.Euler(0f, LampYaw, 0f));
             // multimeter on desk, left-front of the PC
             PlaceProp("retro_multimeter", new Vector3(-0.66f, DeskTopY, 0.02f), 28f, 0.55f);
-            // clipboard lying flat near front edge
-            PlaceProp("clipboard", new Vector3(-0.22f, DeskTopY, -0.26f), 0f, 0.9f, Quaternion.Euler(90f, 18f, 0f));
-            // office chair (pushed to the left-front)
-            PlaceProp("modern_arm_chair_01", new Vector3(-0.62f, 0f, -0.78f), 152f, 0.95f);
+            // office chair to the left of the desk (mostly behind the catalog panel)
+            PlaceProp("modern_arm_chair_01", new Vector3(-1.32f, 0f, -0.28f), 98f, 0.92f);
             // toolbox on floor to the right-front of the desk
             PlaceProp("metal_toolbox", new Vector3(1.18f, 0f, -0.10f), -32f, 0.9f);
             // tool chest on floor left-back
-            PlaceProp("metal_tool_chest", new Vector3(-1.38f, 0f, -0.05f), 28f, 1f);
-            // PCB wall art above the shelf? place leaning on shelf
+            PlaceProp("metal_tool_chest", new Vector3(-1.42f, 0f, 0.05f), 28f, 1f);
+            // PCB decor leaning on the shelf
             PlaceProp("circuit_board", new Vector3(-0.62f, 1.68f, 0.50f), 0f, 0.78f, Quaternion.Euler(-10f, 0f, 0f));
         }
 
@@ -336,12 +339,12 @@ namespace PCExpert
 
             var lampGo = new GameObject("Desk Lamp Light");
             lampGo.transform.SetParent(_roomRoot, false);
-            lampGo.transform.position = new Vector3(-0.55f, DeskTopY + 0.58f, 0.24f);
+            lampGo.transform.position = LampHeadWorld;
             var lamp = lampGo.AddComponent<Light>();
             lamp.type = LightType.Point;
-            lamp.color = new Color(1f, 0.72f, 0.45f);
-            lamp.intensity = 0.85f;
-            lamp.range = 1.8f;
+            lamp.color = new Color(1f, 0.74f, 0.48f);
+            lamp.intensity = 1.0f;
+            lamp.range = 2.0f;
             lamp.shadows = LightShadows.Soft;
             lamp.shadowStrength = 0.55f;
 

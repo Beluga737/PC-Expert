@@ -142,6 +142,28 @@ def cyl(name, center, radius, length, axis, mat, parent, verts=32, bevel=0.0):
     return o
 
 
+def cyl_between(name, a, b, radius, mat, parent, verts=18):
+    """Cylinder connecting two points given in Unity-space coordinates."""
+    pa = Vector(u2b(*a))
+    pb = Vector(u2b(*b))
+    d = pb - pa
+    length = d.length
+    if length < 1e-6:
+        return None
+    mid = (pa + pb) * 0.5
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=length, location=mid)
+    o = bpy.context.active_object
+    o.name = name
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = d.to_track_quat("Z", "Y")
+    for p in o.data.polygons:
+        p.use_smooth = abs(p.normal.z) < 0.9
+    if parent is not None:
+        o.parent = parent
+    o.data.materials.append(get_mat(mat))
+    return o
+
+
 def make_spinner(name, center, axis, radius, blades, root, hub_mat="FanHub", blade_mat="FanBlade", blade_count=None):
     """Spinner empty at `center` with hub+blades+Axis marker as children.
     Rotate the empty in Unity around the direction (Axis.position - spinner.position)."""
@@ -392,13 +414,10 @@ def _fan_frame(r, x, y, z, mat="PlasticBlack"):
     box("FanFrame_Back", (x, y, z + 0.055), (0.025, 0.110, 0.010), mat, r)
 
 
-def build_cooler_tower(name, dual):
+def build_cooler_tower(name, dual, fin_mat="FinSilver", cap_mat="MetalDark", accent="AccentTeal"):
     clear_scene()
     r = new_root(name)
     _cold_plate(r)
-    fin_mat = "FinDark" if dual else "FinSilver"
-    cap_mat = "MetalDark"
-    accent = "AccentOrange" if dual else "AccentTeal"
     if not dual:
         # heatpipes
         for i, (dx, dy) in enumerate(((-0.018, -0.014), (0.018, -0.014), (-0.018, 0.014), (0.018, 0.014))):
@@ -414,11 +433,10 @@ def build_cooler_tower(name, dual):
         cyl("Cooler_FanBack", (fx - 0.011, fy, fz), 0.052, 0.004, "x", "PlasticDark", r, verts=28)
         make_spinner("Spinner_Cooler", (fx + 0.004, fy, fz), "x", 0.052, 7, r)
     else:
-        # two towers + two fans
-        for i, (dx, dy) in enumerate(((-0.026, -0.016), (0.0, -0.018), (0.026, -0.016), (-0.026, 0.016), (0.0, 0.018), (0.026, 0.016))):
-            for tx in (-0.119, -0.007):
-                cyl("Cooler_Pipe_%d_%d" % (i, 0 if tx < -0.06 else 1), (S[0] + dx + (tx - S[0] + 0.070), S[1] + dy, 0.018), 0.0032, 0.090, "z", "Copper", r, verts=10)
-        towers = [(-0.119, -0.090, 0.119), (-0.007, 0.022, 0.146)]
+        # two towers + two fans; heatpipes stay inside each tower footprint
+        for ti, tx in enumerate((-0.119, -0.007)):
+            for pi, (dx, dy) in enumerate(((-0.016, -0.020), (0.016, -0.020), (-0.016, 0.020), (0.016, 0.020))):
+                cyl("Cooler_Pipe_T%d_%d" % (ti, pi), (tx + dx, S[1] + dy, 0.006), 0.0032, 0.098, "z", "Copper", r, verts=10)
         for ti, tx in enumerate((-0.119, -0.007)):
             for i in range(13):
                 z = 0.047 - i * 0.0080
@@ -537,15 +555,15 @@ def build_ssd(name, label_mat, accent_mat):
     export_model(name, r)
 
 
-def build_hdd(name):
+def build_hdd(name, label_mat="LabelWhite", accent_mat="AccentBlue", line_mat="LabelBlack"):
     clear_scene()
     r = new_root(name)
     box("HDD_Base", (0.105, 0.015, 0.035), (0.147, 0.014, 0.102), "PlasticBlack", r, bevel=0.0015)
     box("HDD_Top", (0.105, 0.0255, 0.035), (0.147, 0.006, 0.102), "MetalLight", r, bevel=0.0015)
-    box("HDD_Label", (0.110, 0.0290, 0.030), (0.092, 0.0012, 0.062), "LabelWhite", r)
-    box("HDD_LabelAccent", (0.110, 0.0298, 0.050), (0.080, 0.0010, 0.010), "AccentBlue", r)
-    box("HDD_LabelLine", (0.112, 0.0298, 0.030), (0.060, 0.0010, 0.006), "LabelBlack", r)
-    box("HDD_LabelLine2", (0.118, 0.0298, 0.020), (0.046, 0.0010, 0.004), "LabelBlack", r)
+    box("HDD_Label", (0.110, 0.0290, 0.030), (0.092, 0.0012, 0.062), label_mat, r)
+    box("HDD_LabelAccent", (0.110, 0.0298, 0.050), (0.080, 0.0010, 0.010), accent_mat, r)
+    box("HDD_LabelLine", (0.112, 0.0298, 0.030), (0.060, 0.0010, 0.006), line_mat, r)
+    box("HDD_LabelLine2", (0.118, 0.0298, 0.020), (0.046, 0.0010, 0.004), line_mat, r)
     for i, (px, pz) in enumerate(((0.04, -0.008), (0.17, -0.008), (0.04, 0.078), (0.17, 0.078))):
         cyl("HDD_Screw_%d" % i, (px, 0.0290, pz), 0.0035, 0.0016, "y", "Steel", r, verts=10)
     export_model(name, r)
@@ -605,6 +623,59 @@ def build_deskmant():
     export_model("DeskMat", r)
 
 
+def build_desk_lamp():
+    """Clean articulated desk lamp; base at origin, arm reaches towards +X (and slightly down onto the desk)."""
+    clear_scene()
+    r = new_root("DeskLamp")
+    # base + pole
+    cyl("Lamp_Base", (0, 0.011, 0), 0.088, 0.022, "y", "MetalDark", r, verts=36, bevel=0.004)
+    cyl("Lamp_BaseTop", (0, 0.024, 0), 0.040, 0.006, "y", "MetalBlack", r, verts=24)
+    A = (0.0, 0.38, 0.0)
+    cyl_between("Lamp_Pole", (0, 0.022, 0), A, 0.0095, "MetalBlack", r, verts=16)
+    # joint A
+    cyl("Lamp_JointA", A, 0.019, 0.030, "z", "AccentTeal", r, verts=20, bevel=0.003)
+    # upper arm to joint B
+    B = (0.255, 0.505, 0.0)
+    cyl_between("Lamp_Arm", A, B, 0.0085, "MetalBlack", r, verts=16)
+    cyl("Lamp_JointB", B, 0.017, 0.028, "z", "AccentTeal", r, verts=20, bevel=0.003)
+    # lamp head: cone shade pointing down towards the desk
+    D = (0.325, 0.395, 0.0)   # opening centre
+    dvec = Vector(u2b(*D)) - Vector(u2b(*B))
+    mid = (Vector(u2b(*B)) + Vector(u2b(*D))) * 0.5
+    bpy.ops.mesh.primitive_cone_add(vertices=36, radius1=0.026, radius2=0.082, depth=dvec.length, location=mid)
+    shade = bpy.context.active_object
+    shade.name = "Lamp_Shade"
+    shade.rotation_mode = "QUATERNION"
+    shade.rotation_quaternion = dvec.to_track_quat("Z", "Y")
+    for p in shade.data.polygons:
+        p.use_smooth = abs(p.normal.z) < 0.9
+    shade.parent = r
+    shade.data.materials.append(get_mat("MetalDark"))
+    # glowing bulb just inside the shade opening
+    E = (D[0] - 0.004, D[1] + 0.012, D[2])
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=0.030, location=u2b(*E))
+    bulb = bpy.context.active_object
+    bulb.name = "Lamp_Bulb"
+    bulb.parent = r
+    for p in bulb.data.polygons:
+        p.use_smooth = True
+    bulb.data.materials.append(get_mat("LampGlow"))
+    # small neck at the shade top + accent ring aligned with the shade opening
+    cyl_between("Lamp_Neck", B, (D[0] - 0.028, D[1] + 0.030, D[2]), 0.014, "MetalBlack", r, verts=16)
+    nd = dvec.normalized()
+    c0 = Vector(u2b(*D))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=36, radius=0.085, depth=0.006, location=c0 + nd * 0.002)
+    ring = bpy.context.active_object
+    ring.name = "Lamp_ShadeRing"
+    ring.rotation_mode = "QUATERNION"
+    ring.rotation_quaternion = nd.to_track_quat("Z", "Y")
+    for p in ring.data.polygons:
+        p.use_smooth = abs(p.normal.z) < 0.9
+    ring.parent = r
+    ring.data.materials.append(get_mat("MetalLight"))
+    export_model("DeskLamp", r)
+
+
 # ----------------------------------------------------------------------------
 # BUILD ALL DISPATCH
 # ----------------------------------------------------------------------------
@@ -612,34 +683,59 @@ def build_models(only=None):
     specs = {
         "Case_Office": lambda: build_case("Case_Office", "MetalBlack", "PlasticDark", "PlasticGray", "LED_White", "PlasticDark", "LED_White"),
         "Case_Nebula": lambda: build_case("Case_Nebula", "MetalWhite", "PlasticDark", "AccentPurple", "LED_Cyan", "LED_Purple", "LED_White"),
+        "Case_Snow": lambda: build_case("Case_Snow", "MetalWhite", "PlasticLight", "AccentTeal", "LED_White", "LED_Cyan", "LED_White"),
+        "Case_Titan": lambda: build_case("Case_Titan", "MetalDark", "PlasticBlack", "AccentOrange", "LED_Orange", "PlasticDark", "LED_Orange"),
+        "Case_Slim": lambda: build_case("Case_Slim", "PlasticGray", "PlasticDark", "AccentGreen", "LED_Green", "PlasticBlack", "LED_White"),
         "MB_B550M": lambda: build_motherboard("MB_B550M", False, "PCBBlue", "MetalDark", "AccentRed", "AccentRed"),
+        "MB_B550F": lambda: build_motherboard("MB_B550F", True, "PCBBlack", "FinDark", "AccentRed", "AccentRed"),
         "MB_B760M": lambda: build_motherboard("MB_B760M", False, "PCBBlack", "MetalLight", "AccentTeal", "AccentTeal"),
+        "MB_B760D4": lambda: build_motherboard("MB_B760D4", False, "PCBBlack", "MetalDark", "AccentBlue", "AccentBlue"),
         "MB_B650PLUS": lambda: build_motherboard("MB_B650PLUS", True, "PCBBlack", "MetalDark", "AccentOrange", "AccentOrange"),
+        "MB_X670E": lambda: build_motherboard("MB_X670E", True, "PCBBlack", "FinDark", "AccentTeal", "AccentTeal"),
         "CPU_5600": lambda: build_cpu("CPU_5600", "AccentOrange"),
+        "CPU_5700X": lambda: build_cpu("CPU_5700X", "AccentRed"),
         "CPU_7500F": lambda: build_cpu("CPU_7500F", "AccentOrange"),
+        "CPU_7600": lambda: build_cpu("CPU_7600", "AccentTeal"),
         "CPU_7800X3D": lambda: build_cpu("CPU_7800X3D", "AccentRed"),
+        "CPU_7950X": lambda: build_cpu("CPU_7950X", "AccentPurple"),
+        "CPU_14100F": lambda: build_cpu("CPU_14100F", "AccentBlue"),
         "CPU_14400F": lambda: build_cpu("CPU_14400F", "AccentBlue"),
+        "CPU_14600KF": lambda: build_cpu("CPU_14600KF", "AccentTeal"),
         "CPU_14700K": lambda: build_cpu("CPU_14700K", "AccentPurple"),
         "Cooler_Box": lambda: build_cooler_box("Cooler_Box"),
-        "Cooler_AK400": lambda: build_cooler_tower("Cooler_AK400", False),
-        "Cooler_NHD15": lambda: build_cooler_tower("Cooler_NHD15", True),
+        "Cooler_AK400": lambda: build_cooler_tower("Cooler_AK400", False, "FinSilver", "MetalDark", "AccentTeal"),
+        "Cooler_SE214": lambda: build_cooler_tower("Cooler_SE214", False, "FinDark", "MetalBlack", "AccentRed"),
+        "Cooler_AK620": lambda: build_cooler_tower("Cooler_AK620", True, "FinSilver", "MetalDark", "AccentTeal"),
+        "Cooler_NHD15": lambda: build_cooler_tower("Cooler_NHD15", True, "FinDark", "MetalDark", "AccentOrange"),
         "RAM_DDR4_16": lambda: build_ram("RAM_DDR4_16", "AccentRed", "MetalBlack", "LED_Red"),
+        "RAM_DDR4_32": lambda: build_ram("RAM_DDR4_32", "MetalDark", "AccentRed", "LED_Blue"),
+        "RAM_DDR5_16": lambda: build_ram("RAM_DDR5_16", "MetalLight", "MetalDark", "LED_Cyan"),
         "RAM_DDR5_32": lambda: build_ram("RAM_DDR5_32", "MetalLight", "MetalDark", "LED_White"),
         "RAM_DDR5_64": lambda: build_ram("RAM_DDR5_64", "PlasticBlack", "MetalDark", "LED_Purple"),
         "GPU_1650": lambda: build_gpu("GPU_1650", 0.230, 1, "PlasticGray", "AccentBlue", "LED_Blue", "PlasticBlack"),
+        "GPU_3050": lambda: build_gpu("GPU_3050", 0.205, 1, "PlasticDark", "AccentTeal", "LED_Cyan", "PlasticBlack"),
+        "GPU_3060": lambda: build_gpu("GPU_3060", 0.242, 2, "PlasticBlack", "AccentGreen", "LED_Green", "MetalDark"),
         "GPU_4060": lambda: build_gpu("GPU_4060", 0.244, 2, "PlasticBlack", "MetalLight", "LED_White", "MetalDark"),
+        "GPU_4070": lambda: build_gpu("GPU_4070", 0.244, 2, "MetalLight", "MetalDark", "LED_Green", "MetalBlack"),
         "GPU_4070S": lambda: build_gpu("GPU_4070S", 0.300, 3, "MetalDark", "AccentGreen", "LED_Green", "MetalBlack"),
         "GPU_4080S": lambda: build_gpu("GPU_4080S", 0.336, 3, "MetalLight", "MetalDark", "LED_Cyan", "MetalBlack"),
+        "GPU_4090": lambda: build_gpu("GPU_4090", 0.336, 3, "PlasticBlack", "AccentPurple", "LED_Purple", "MetalBlack"),
+        "GPU_7800XT": lambda: build_gpu("GPU_7800XT", 0.267, 3, "MetalDark", "AccentRed", "LED_Red", "MetalBlack"),
         "PSU_500": lambda: build_psu("PSU_500", "LabelWhite", "MetalDark", False),
+        "PSU_650": lambda: build_psu("PSU_650", "LabelBronze", "AccentTeal", False),
         "PSU_750": lambda: build_psu("PSU_750", "LabelBronze", "AccentOrange", False),
         "PSU_1000": lambda: build_psu("PSU_1000", "LabelGold", "AccentOrange", True),
+        "PSU_1200": lambda: build_psu("PSU_1200", "LabelBlack", "LabelGold", True),
         "SSD_500": lambda: build_ssd("SSD_500", "LabelWhite", "AccentBlue"),
         "SSD_1TB": lambda: build_ssd("SSD_1TB", "LabelBlack", "AccentRed"),
-        "HDD_2TB": lambda: build_hdd("HDD_2TB"),
+        "SSD_2TB": lambda: build_ssd("SSD_2TB", "LabelBlack", "AccentTeal"),
+        "HDD_2TB": lambda: build_hdd("HDD_2TB", "LabelWhite", "AccentBlue", "LabelBlack"),
+        "HDD_4TB": lambda: build_hdd("HDD_4TB", "PlasticBlack", "AccentBlue", "LabelWhite"),
         "Monitor": build_monitor,
         "Keyboard": build_keyboard,
         "Mouse": build_mouse,
         "DeskMat": build_deskmant,
+        "DeskLamp": build_desk_lamp,
     }
     names = only if only else list(specs.keys())
     done = []

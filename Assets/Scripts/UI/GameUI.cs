@@ -50,6 +50,14 @@ namespace PCExpert
 
         private readonly Dictionary<PartCategory, CatWidget> _catButtons = new Dictionary<PartCategory, CatWidget>();
         private readonly List<CardWidget> _cards = new List<CardWidget>();
+        private const int MaxCards = 12;
+        private RectTransform _cardsViewport, _cardsContent;
+        private ScrollRect _cardsScroll;
+        private Scrollbar _cardsScrollbar;
+        private Vector2 _cardSize;
+        private float _cardGap, _cardsVpH;
+        private PartCategory _shownCategory = PartCategory.Case;
+        private bool _hasShownCategory;
 
         private Text _costValue, _costSub, _powerValue, _powerSub, _scoreValue, _scoreSub, _orderBrief;
         private readonly List<Image> _orderTabBgs = new List<Image>();
@@ -402,31 +410,84 @@ namespace PCExpert
                 _catButtons[cat] = new CatWidget { bg = bg, label = label, check = check, swatch = swatch, button = bg.GetComponent<Button>() };
             }
 
-            for (int i = 0; i < 5; i++)
+            // ----- scrollable card list -----
+            float vpX, vpY, vpW, vpH, cardW, cardH, cardGap, sbX, sbW;
+            if (_mobile)
             {
-                var bg = MakeImage(panel.transform, "Card_" + i, _rounded, Hex("#131b27"), true);
-                if (_mobile)
-                    Place(bg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -156f - i * 114f), new Vector2(956f, 106f));
-                else
-                    Place(bg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -318f - i * 121f), new Vector2(396f, 112f));
+                vpX = 12f; vpY = 156f; vpW = 946f; vpH = 562f;
+                cardW = 946f; cardH = 106f; cardGap = 8f; sbX = 962f; sbW = 6f;
+            }
+            else
+            {
+                vpX = 12f; vpY = 318f; vpW = 388f; vpH = 612f;
+                cardW = 388f; cardH = 112f; cardGap = 9f; sbX = 403f; sbW = 5f;
+            }
+            _cardSize = new Vector2(cardW, cardH);
+            _cardGap = cardGap;
+            _cardsVpH = vpH;
+
+            var viewportImg = MakeImage(panel.transform, "CardViewport", _rect, new Color(0f, 0f, 0f, 0f), true);
+            _cardsViewport = viewportImg.rectTransform;
+            Place(_cardsViewport, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(vpX, -vpY), new Vector2(vpW, vpH));
+            _cardsViewport.gameObject.AddComponent<RectMask2D>();
+
+            _cardsContent = NewRect("CardContent", _cardsViewport);
+            _cardsContent.anchorMin = new Vector2(0f, 1f);
+            _cardsContent.anchorMax = new Vector2(1f, 1f);
+            _cardsContent.pivot = new Vector2(0f, 1f);
+            _cardsContent.anchoredPosition = Vector2.zero;
+            _cardsContent.sizeDelta = new Vector2(0f, vpH);
+
+            var scroll = _cardsViewport.gameObject.AddComponent<ScrollRect>();
+            _cardsScroll = scroll;
+            scroll.viewport = _cardsViewport;
+            scroll.content = _cardsContent;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.inertia = true;
+            scroll.decelerationRate = 0.12f;
+            scroll.scrollSensitivity = _mobile ? 55f : 32f;
+
+            // slim scrollbar on the right edge of the panel
+            var sbTrack = MakeImage(panel.transform, "CardScrollbar", _roundedSmall, Hex("#18222f"), true);
+            Place(sbTrack.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(sbX, -vpY), new Vector2(sbW, vpH));
+            var sb = sbTrack.gameObject.AddComponent<Scrollbar>();
+            var handle = MakeImage(sbTrack.transform, "Handle", _roundedSmall, Hex("#3d526b"), true);
+            handle.rectTransform.anchorMin = new Vector2(0f, 0f);
+            handle.rectTransform.anchorMax = new Vector2(1f, 1f);
+            handle.rectTransform.offsetMin = Vector2.zero;
+            handle.rectTransform.offsetMax = Vector2.zero;
+            sb.handleRect = handle.rectTransform;
+            sb.targetGraphic = handle;
+            sb.direction = Scrollbar.Direction.BottomToTop;
+            scroll.verticalScrollbar = sb;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            scroll.verticalScrollbarSpacing = 0f;
+            _cardsScrollbar = sb;
+
+            for (int i = 0; i < MaxCards; i++)
+            {
+                var bg = MakeImage(_cardsContent, "Card_" + i, _rounded, Hex("#131b27"), true);
+                Place(bg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -i * (cardH + cardGap)), new Vector2(cardW, cardH));
                 var accent = MakeImage(bg.transform, "Accent", _roundedSmall, Color.white);
                 Place(accent.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(_mobile ? 12f : 9f, 0f), new Vector2(_mobile ? 6f : 4f, 88f));
-                var nameText = MakeText(bg.transform, "Name", "", _mobile ? 34 : 18, _fontBold, Color.white, TextAnchor.UpperLeft);
-                if (_mobile) Place(nameText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(32f, -13f), new Vector2(640f, 42f));
-                else Place(nameText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -10f), new Vector2(262f, 44f));
+                var nameText = MakeText(bg.transform, "Name", "", _mobile ? 34 : 17, _fontBold, Color.white, TextAnchor.UpperLeft);
+                if (_mobile) Place(nameText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(32f, -13f), new Vector2(630f, 42f));
+                else Place(nameText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -10f), new Vector2(252f, 44f));
                 nameText.lineSpacing = 0.95f;
                 nameText.horizontalOverflow = _mobile ? HorizontalWrapMode.Overflow : HorizontalWrapMode.Wrap;
                 var priceText = MakeText(bg.transform, "Price", "", _mobile ? 30 : 17, _fontBold, Hex("#22d3ee"), TextAnchor.UpperRight);
                 if (_mobile) Place(priceText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -15f), new Vector2(250f, 40f));
-                else Place(priceText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -10f), new Vector2(110f, 24f));
+                else Place(priceText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-10f, -10f), new Vector2(100f, 24f));
                 priceText.horizontalOverflow = HorizontalWrapMode.Overflow;
                 var specsText = MakeText(bg.transform, "Specs", "", 13, _fontReg, Hex("#8798ae"), TextAnchor.MiddleLeft);
-                Place(specsText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -44f), new Vector2(360f, 18f));
+                Place(specsText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -44f), new Vector2(352f, 18f));
                 specsText.horizontalOverflow = HorizontalWrapMode.Overflow;
                 if (_mobile) specsText.gameObject.SetActive(false);
                 var statusText = MakeText(bg.transform, "Status", "", _mobile ? 24 : 13, _fontMed, Hex("#7f8fa6"), TextAnchor.MiddleLeft);
-                if (_mobile) Place(statusText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(32f, -64f), new Vector2(908f, 34f));
-                else Place(statusText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -68f), new Vector2(364f, 20f));
+                if (_mobile) Place(statusText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(32f, -64f), new Vector2(898f, 34f));
+                else Place(statusText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -68f), new Vector2(356f, 20f));
                 statusText.horizontalOverflow = HorizontalWrapMode.Overflow;
                 var card = new CardWidget { root = bg.gameObject, bg = bg, accent = accent, name = nameText, price = priceText, specs = specsText, status = statusText };
                 card.button = MakeButton(bg.gameObject, bg, () => { if (card.part != null) _ctrl.SelectPart(card.part); });
@@ -791,13 +852,23 @@ namespace PCExpert
                 kv.Value.check.text = state.Has(kv.Key) ? "✓" : "";
             }
 
-            // cards
+            // cards (scrollable list)
+            bool categoryChanged = !_hasShownCategory || _shownCategory != _ctrl.Category;
+            _shownCategory = _ctrl.Category;
+            _hasShownCategory = true;
             var list = Catalog.ByCategory(_ctrl.Category);
+            float cardH = _cardSize.y, cardGap = _cardGap;
+            float contentH = list.Count > 0 ? list.Count * cardH + (list.Count - 1) * cardGap + 6f : 0f;
+            if (_cardsContent != null)
+                _cardsContent.sizeDelta = new Vector2(0f, Mathf.Max(contentH, _cardsVpH));
             for (int i = 0; i < _cards.Count; i++)
             {
                 var card = _cards[i];
                 if (i >= list.Count) { card.root.SetActive(false); card.part = null; continue; }
                 card.root.SetActive(true);
+                var crt = card.bg.rectTransform;
+                crt.anchoredPosition = new Vector2(0f, -i * (cardH + cardGap));
+                crt.sizeDelta = new Vector2(_cardSize.x, cardH);
                 var p = list[i];
                 card.part = p;
                 Color accent = Hex(p.Accent);
@@ -826,6 +897,11 @@ namespace PCExpert
                 bool sel = p == _ctrl.SelectedPart;
                 card.bg.color = sel ? Hex("#1d3148") : Hex("#131b27");
                 card.accent.color = new Color(accent.r, accent.g, accent.b, sel ? 1f : 0.55f);
+            }
+            if (categoryChanged && _cardsScroll != null)
+            {
+                _cardsScroll.StopMovement();
+                _cardsScroll.verticalNormalizedPosition = 1f;
             }
 
             // selected part block

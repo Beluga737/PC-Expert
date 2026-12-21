@@ -12,6 +12,7 @@ namespace PCExpert
             public float metal;
             public float smooth;
             public bool led;
+            public float glow; // constant emission (lamp bulb, not tied to PC power)
         }
 
         private struct LedEntry
@@ -26,11 +27,11 @@ namespace PCExpert
         private static Shader _lit;
         private static bool _init;
 
-        private static void Add(string name, string hex, float metal, float smooth, bool led = false)
+        private static void Add(string name, string hex, float metal, float smooth, bool led = false, float glow = 0f)
         {
             Color c;
             if (!ColorUtility.TryParseHtmlString(hex.StartsWith("#") ? hex : "#" + hex, out c)) c = Color.gray;
-            Specs[name] = new MatSpec { color = c, metal = metal, smooth = smooth, led = led };
+            Specs[name] = new MatSpec { color = c, metal = metal, smooth = smooth, led = led, glow = glow };
         }
 
         public static void Init()
@@ -77,6 +78,7 @@ namespace PCExpert
             Add("LabelGold", "#d9b44a", 0.55f, 0.46f);
             Add("LabelBlack", "#14161a", 0.0f, 0.40f);
             Add("ScreenGlass", "#04070d", 0.25f, 0.94f);
+            Add("LampGlow", "#ffd9a0", 0.0f, 0.4f, false, 3.2f);
 
             Add("LED_Cyan", "#22d3ee", 0.0f, 0.5f, true);
             Add("LED_White", "#eaf2ff", 0.0f, 0.5f, true);
@@ -115,6 +117,13 @@ namespace PCExpert
                 m.SetColor("_EmissionColor", spec.color * 0.08f);
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
                 Leds.Add(new LedEntry { mat = m, color = spec.color });
+            }
+            else if (spec.glow > 0f)
+            {
+                m.EnableKeyword("_EMISSION");
+                if (m.HasProperty("_Emission")) m.SetFloat("_Emission", 1f);
+                m.SetColor("_EmissionColor", spec.color * spec.glow);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
             }
             Cache[rawName] = m;
             return m;

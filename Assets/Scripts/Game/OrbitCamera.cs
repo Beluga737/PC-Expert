@@ -50,7 +50,7 @@ namespace PCExpert
                 DefaultTarget = new Vector3(-0.58f, 1.00f, 0.03f);
                 DefaultDistance = Mathf.Max(1.85f, 3.95f / Mathf.Max(1.3f, aspect));
                 _minDist = 1.10f;
-                _maxDist = 3.40f;
+                _maxDist = 2.55f;
             }
             else if (aspect < 1.5f)
             {
@@ -241,13 +241,21 @@ namespace PCExpert
             ApplyTransform();
         }
 
+        // Room interior the camera must stay inside so walls/ceiling never block the view.
+        private static readonly Vector3 CamMin = new Vector3(-1.85f, 0.35f, -2.10f);
+        private static readonly Vector3 CamMax = new Vector3(1.85f, 2.45f, 0.30f);
+
         private void ApplyTransform()
         {
             float yr = _yaw * Mathf.Deg2Rad;
             float pr = _pitch * Mathf.Deg2Rad;
             Vector3 dir = new Vector3(Mathf.Sin(yr) * Mathf.Cos(pr), Mathf.Sin(pr), -Mathf.Cos(yr) * Mathf.Cos(pr));
-            transform.position = _target + dir * _dist;
-            transform.rotation = Quaternion.LookRotation(_target - transform.position, Vector3.up);
+            Vector3 pos = _target + dir * _dist;
+            pos.x = Mathf.Clamp(pos.x, CamMin.x, CamMax.x);
+            pos.y = Mathf.Clamp(pos.y, CamMin.y, CamMax.y);
+            pos.z = Mathf.Clamp(pos.z, CamMin.z, CamMax.z);
+            transform.position = pos;
+            transform.rotation = Quaternion.LookRotation(_target - pos, Vector3.up);
         }
     }
 }
