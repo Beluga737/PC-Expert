@@ -20,6 +20,24 @@ namespace PCExpert
         private RigView _rig;
         private GameUI _ui;
         private Coroutine _bootRoutine;
+        private readonly bool[] _completed = new bool[Catalog.Orders.Count];
+
+        public int Earned { get; private set; }
+
+        public bool IsCompleted(int index)
+        {
+            return index >= 0 && index < _completed.Length && _completed[index];
+        }
+
+        public int CompletedCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < _completed.Length; i++) if (_completed[i]) n++;
+                return n;
+            }
+        }
 
         private void Start()
         {
@@ -85,6 +103,43 @@ namespace PCExpert
         {
             OrderIndex = Mathf.Clamp(index, 0, Catalog.Orders.Count - 1);
             RefreshAll();
+        }
+
+        public void StepOrder(int delta)
+        {
+            if (IsBooting) return;
+            int n = Catalog.Orders.Count;
+            OrderIndex = ((OrderIndex + delta) % n + n) % n;
+            if (_ui != null && _ui.IsResultOpen) _ui.HideResult();
+            RefreshAll();
+        }
+
+        /// <summary>Next order (cyclic) that hasn't been completed yet, or -1 if all are done.</summary>
+        public int NextUncompletedOrderIndex()
+        {
+            int n = Catalog.Orders.Count;
+            for (int k = 1; k <= n; k++)
+            {
+                int idx = (OrderIndex + k) % n;
+                if (!_completed[idx]) return idx;
+            }
+            return -1;
+        }
+
+        public void ResultPrimaryAction()
+        {
+            if (!_ui.IsResultOpen) return;
+            int next = NextUncompletedOrderIndex();
+            if (next >= 0)
+            {
+                OrderIndex = next;
+                RestartBuild();
+                _ui.ShowToast("Новый заказ: " + Order.Title + " • " + Order.Client, 0);
+            }
+            else
+            {
+                ContinueAfterResult();
+            }
         }
 
         private void OnSlotClicked3D(PartCategory cat)
@@ -328,9 +383,27 @@ namespace PCExpert
 
             bool budgetOk, scoreOk;
             State.CheckOrder(Order, out budgetOk, out scoreOk);
-            bool allOk = budgetOk && scoreOk;
-            _ui.ShowResult(Order, State, budgetOk, scoreOk);
-            _ui.SetMonitor(allOk ? "ЗАКАЗ ВЫПОЛНЕН" : "ГОТОВО", "Балл: " + State.TotalPerf + "  •  " + GameUI.Fmt(State.TotalPrice) + " ₽", allOk ? GameUI.Hex("#4ade80") : GameUI.Hex("#fbbf24"), "PC EXPERT OS");
+            List<string> failedReqs;
+            bool reqsOk = OrderRules.AllSatisfied(Order, State, out failedReqs);
+            bool allOk = budgetOk && scoreOk && reqsOk;
+
+            bool paidNow = false, alreadyDone = false;
+            if (allOk)
+            {
+                if (!_completed[OrderIndex])
+                {
+                    _completed[OrderIndex] = true;
+                    Earned += Order.Payment;
+                    paidNow = true;
+                }
+                else
+                {
+                    alreadyDone = true;
+                }
+            }
+
+            _ui.ShowResult(Order, State, budgetOk, scoreOk, paidNow, alreadyDone, NextUncompletedOrderIndex() >= 0);
+            _ui.SetMonitor(allOk ? "ЗАКАЗ ВЫПОЛНЕН" : "ЕСТЬ ЗАМЕЧАНИЯ", "Балл: " + State.TotalPerf + "  •  " + GameUI.Fmt(State.TotalPrice) + " ₽", allOk ? GameUI.Hex("#4ade80") : GameUI.Hex("#fbbf24"), "PC EXPERT OS");
             _ui.Refresh();
             _bootRoutine = null;
         }

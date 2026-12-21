@@ -6,6 +6,25 @@ namespace PCExpert
     public enum CpuSocket { AM4, LGA1700, AM5 }
     public enum RamType { DDR4, DDR5 }
     public enum StorageKind { M2, Sata35 }
+    public enum ReqKind
+    {
+        MinRamGb, MinStorageGb, StorageM2Only,
+        GpuBrandNvidia, GpuBrandAmd, CpuBrandIntel, CpuBrandAmd,
+        QuietCoolerExtra, WhiteCase, CompactCaseSlim, PsuHeadroomPercent
+    }
+
+    [System.Serializable]
+    public class OrderReq
+    {
+        public ReqKind Kind;
+        public int Value;
+        public string Label;
+
+        public OrderReq(ReqKind kind, int value, string label)
+        {
+            Kind = kind; Value = value; Label = label;
+        }
+    }
 
     [System.Serializable]
     public class PartDef
@@ -14,6 +33,7 @@ namespace PCExpert
         public string Model;
         public string Name;
         public string Specs;
+        public string Brand = "";
         public PartCategory Category;
         public int Price;
         public int Perf;
@@ -46,12 +66,19 @@ namespace PCExpert
     [System.Serializable]
     public class OrderDef
     {
+        public string Id;
         public string Title;
         public string ShortTitle;
         public string Client;
+        public string City;
         public string Brief;
+        public string Details;
         public int Budget;
         public int MinScore;
+        public int Payment;
+        public string Accent = "#38bdf8";
+        public string Difficulty = "Новичок";
+        public List<OrderReq> Reqs = new List<OrderReq>();
     }
 
     public static class Catalog
@@ -393,30 +420,119 @@ namespace PCExpert
                 Id = "psu_1200", Model = "PSU_1200", Name = "Corsair HX1200i", Specs = "1200 Вт • 80+ Platinum • модульный",
                 Category = PartCategory.Psu, Price = 21000, Accent = "#facc15", PsuWatts = 1200
             });
+
+            // Vendor/brand info used by customer requirements
+            for (int i = 0; i < Parts.Count; i++)
+            {
+                var p = Parts[i];
+                if (p.Category == PartCategory.Cpu)
+                    p.Brand = (p.Id == "cpu_14100f" || p.Id == "cpu_14400f" || p.Id == "cpu_14600kf" || p.Id == "cpu_14700k") ? "Intel" : "AMD";
+                else if (p.Category == PartCategory.Gpu)
+                    p.Brand = p.Id == "gpu_7800xt" ? "AMD" : "NVIDIA";
+            }
         }
 
         private static void BuildOrders()
         {
             Orders.Add(new OrderDef
             {
-                Title = "Офис для бухгалтерии", ShortTitle = "Офис",
-                Client = "Ирина, бухгалтер",
-                Brief = "Тихий ПК для 1С и браузера. Без игр — надёжно и недорого.",
-                Budget = 50000, MinScore = 100
+                Id = "office", Title = "Офис для бухгалтерии", ShortTitle = "Офис",
+                Client = "Ирина Соколова", City = "Казань",
+                Brief = "Тихий ПК для 1С и браузера — надёжно и недорого.",
+                Details = "Нужен компьютер для бухгалтерии: 1С, Excel, банк-клиент и браузер с десятком вкладок. Игры не нужны, главное — стабильность и невысокая цена.",
+                Budget = 50000, MinScore = 100, Payment = 4000, Accent = "#38bdf8", Difficulty = "Новичок"
             });
             Orders.Add(new OrderDef
             {
-                Title = "Игровой ПК для стримов", ShortTitle = "Игры",
-                Client = "Артём, стример",
-                Brief = "Игры в 1440p и стриминг: уверенный FPS за разумные деньги.",
-                Budget = 125000, MinScore = 230
+                Id = "student", Title = "Домашний ПК для учёбы", ShortTitle = "Учёба",
+                Client = "Сергей Климов", City = "Новосибирск",
+                Brief = "Учёба, фильмы и немного игр. Накопитель от 1 ТБ.",
+                Details = "Собираю первый нормальный компьютер для учёбы и досуга. Хочу поиграть в популярные онлайн-игры и чтобы влезли все учебные проекты — накопитель минимум на 1 ТБ.",
+                Budget = 62000, MinScore = 120, Payment = 5000, Accent = "#4ade80", Difficulty = "Новичок",
+                Reqs = { new OrderReq(ReqKind.MinStorageGb, 1000, "Накопитель от 1000 ГБ") }
             });
             Orders.Add(new OrderDef
             {
-                Title = "Станция для рендера и ИИ", ShortTitle = "Рендер",
-                Client = "Максим, 3D-художник",
-                Brief = "Рендер и локальные нейросети: максимум мощности и памяти.",
-                Budget = 215000, MinScore = 350
+                Id = "streamer", Title = "Игровой ПК для стримов", ShortTitle = "Стрим",
+                Client = "Артём Волков", City = "Москва",
+                Brief = "Игры в 1440p и стриминг: NVIDIA для NVENC, ОЗУ от 32 ГБ.",
+                Details = "Стримлю на Twitch и играю в тяжёлые AAA-тайтлы в 1440p. Нужна видеокарта NVIDIA (NVENC), не меньше 32 ГБ оперативной памяти и запас мощности на пару лет вперёд.",
+                Budget = 125000, MinScore = 230, Payment = 9000, Accent = "#a78bfa", Difficulty = "Средний",
+                Reqs =
+                {
+                    new OrderReq(ReqKind.GpuBrandNvidia, 0, "Видеокарта NVIDIA"),
+                    new OrderReq(ReqKind.MinRamGb, 32, "ОЗУ от 32 ГБ")
+                }
+            });
+            Orders.Add(new OrderDef
+            {
+                Id = "designer", Title = "Белая тихая сборка для дизайнера", ShortTitle = "Дизайн",
+                Client = "Алина Ветрова", City = "Санкт-Петербург",
+                Brief = "Белый корпус, тихий кулер с запасом, ОЗУ ≥ 32 ГБ, M.2 от 1 ТБ.",
+                Details = "Работаю в Figma и Photoshop и хочу красивый белый ПК, который не будет шуметь под нагрузкой. Нужен тихий башенный кулер с запасом по TDP, 32 ГБ ОЗУ и быстрый M.2-накопитель от 1 ТБ.",
+                Budget = 150000, MinScore = 260, Payment = 12000, Accent = "#f472b6", Difficulty = "Средний",
+                Reqs =
+                {
+                    new OrderReq(ReqKind.WhiteCase, 0, "Белый корпус Snow Silent"),
+                    new OrderReq(ReqKind.QuietCoolerExtra, 60, "Кулер с запасом ≥ 60 Вт"),
+                    new OrderReq(ReqKind.MinRamGb, 32, "ОЗУ от 32 ГБ"),
+                    new OrderReq(ReqKind.StorageM2Only, 0, "Только M.2 SSD"),
+                    new OrderReq(ReqKind.MinStorageGb, 1000, "Накопитель от 1000 ГБ")
+                }
+            });
+            Orders.Add(new OrderDef
+            {
+                Id = "htpc", Title = "Компактный кинотеатр в гостиную", ShortTitle = "Кино",
+                Client = "Дмитрий Лебедев", City = "Сочи",
+                Brief = "Компактный SlimBox mATX, M.2 от 1 ТБ, недорого.",
+                Details = "Хочу аккуратный компактный ПК к телевизору для 4K-фильмов и лёгких игр. Нужен именно компактный корпус SlimBox (mATX), быстрый M.2-накопитель от 1 ТБ и скромный бюджет.",
+                Budget = 80000, MinScore = 150, Payment = 6500, Accent = "#2dd4bf", Difficulty = "Средний",
+                Reqs =
+                {
+                    new OrderReq(ReqKind.CompactCaseSlim, 0, "Корпус SlimBox mATX"),
+                    new OrderReq(ReqKind.StorageM2Only, 0, "Только M.2 SSD"),
+                    new OrderReq(ReqKind.MinStorageGb, 1000, "Накопитель от 1000 ГБ")
+                }
+            });
+            Orders.Add(new OrderDef
+            {
+                Id = "video", Title = "ПК для монтажа 4K-видео", ShortTitle = "Монтаж",
+                Client = "Ольга Миронова", City = "Краснодар",
+                Brief = "Монтаж 4K: быстрый M.2 на 2 ТБ, ОЗУ от 32 ГБ.",
+                Details = "Монтирую 4K-ролики в Premiere Pro и DaVinci Resolve. Нужен быстрый накопитель M.2 на 2 ТБ под кэш и исходники, 32 ГБ ОЗУ и процессор с хорошей многопоточной производительностью.",
+                Budget = 170000, MinScore = 300, Payment = 11000, Accent = "#facc15", Difficulty = "Сложный",
+                Reqs =
+                {
+                    new OrderReq(ReqKind.StorageM2Only, 0, "Только M.2 SSD"),
+                    new OrderReq(ReqKind.MinStorageGb, 2000, "M.2 накопитель от 2000 ГБ"),
+                    new OrderReq(ReqKind.MinRamGb, 32, "ОЗУ от 32 ГБ")
+                }
+            });
+            Orders.Add(new OrderDef
+            {
+                Id = "render", Title = "Станция для рендера и ИИ", ShortTitle = "Рендер",
+                Client = "Максим Орлов", City = "Екатеринбург",
+                Brief = "Рендер и нейросети: 64 ГБ ОЗУ, запас БП ≥ 25%, от 1 ТБ.",
+                Details = "Занимаюсь 3D-визуализацией и запускаю локальные нейросети. Нужно максимум производительности: 64 ГБ оперативной памяти, накопитель от 1 ТБ и блок питания с запасом мощности минимум 25%.",
+                Budget = 215000, MinScore = 350, Payment = 15000, Accent = "#fb923c", Difficulty = "Сложный",
+                Reqs =
+                {
+                    new OrderReq(ReqKind.MinRamGb, 64, "ОЗУ 64 ГБ"),
+                    new OrderReq(ReqKind.MinStorageGb, 1000, "Накопитель от 1000 ГБ"),
+                    new OrderReq(ReqKind.PsuHeadroomPercent, 25, "Запас БП ≥ 25%")
+                }
+            });
+            Orders.Add(new OrderDef
+            {
+                Id = "hardcore", Title = "Хардкорный игровой ПК", ShortTitle = "Хардкор",
+                Client = "Виктор Громов", City = "Москва",
+                Brief = "4K-гейминг без компромиссов: балл ≥ 420, бюджет до 320 000 ₽.",
+                Details = "Собираю топовый игровой ПК для 4K-гейминга. Никаких компромиссов по производительности: нужен максимальный балл (не меньше 420), 32 ГБ ОЗУ и флагманская видеокарта.",
+                Budget = 320000, MinScore = 420, Payment = 20000, Accent = "#ef4444", Difficulty = "Эксперт",
+                Reqs =
+                {
+                    new OrderReq(ReqKind.MinRamGb, 32, "ОЗУ от 32 ГБ")
+                }
             });
         }
     }

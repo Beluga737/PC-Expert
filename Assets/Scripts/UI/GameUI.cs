@@ -29,6 +29,22 @@ namespace PCExpert
             public Button button;
         }
 
+        private class OrderCardWidget
+        {
+            public GameObject root;
+            public Image bg, accent, avatar;
+            public Text initials, title, client, payment, difficulty, brief, reqs, status;
+            public Button button;
+            public int index;
+        }
+
+        private class ResultRow
+        {
+            public GameObject root;
+            public RectTransform rt;
+            public Text label, value, check;
+        }
+
         private GameController _ctrl;
         private Font _fontReg, _fontMed, _fontBold, _mono, _monoBold;
         private Sprite _rounded, _roundedSmall, _circle, _rect;
@@ -59,9 +75,15 @@ namespace PCExpert
         private PartCategory _shownCategory = PartCategory.Case;
         private bool _hasShownCategory;
 
-        private Text _costValue, _costSub, _powerValue, _powerSub, _scoreValue, _scoreSub, _orderBrief;
-        private readonly List<Image> _orderTabBgs = new List<Image>();
-        private readonly List<Text> _orderTabTexts = new List<Text>();
+        private Text _costValue, _costSub, _powerValue, _powerSub, _scoreValue, _scoreSub, _orderBrief, _orderLabel, _orderBtnText;
+        private Image _orderBtnBg;
+
+        private GameObject _ordersRoot;
+        private Text _ordersStats;
+        private ScrollRect _ordersScroll;
+        private RectTransform _ordersContent, _ordersViewport;
+        private Scrollbar _ordersScrollbar;
+        private readonly List<OrderCardWidget> _orderCards = new List<OrderCardWidget>();
 
         private Text _selName, _selStatus, _powerHint, _installLabel, _powerLabel, _removeLabel;
         private Button _installBtn, _removeBtn, _powerBtn;
@@ -78,8 +100,10 @@ namespace PCExpert
         private const float BootBarWidth = 1080f;
 
         private GameObject _resultRoot;
-        private Text _resTitle, _resSubtitle, _resVerdict;
-        private Text _resLabel1, _resValue1, _resCheck1, _resLabel2, _resValue2, _resCheck2, _resLabel3, _resValue3, _resCheck3;
+        private RectTransform _resultPanel;
+        private Text _resTitle, _resSubtitle, _resVerdict, _resPayment, _resPrimaryLabel;
+        private Button _resPrimaryBtn;
+        private readonly List<ResultRow> _resRows = new List<ResultRow>();
 
         private Text _monHeader, _monMain, _monSub;
 
@@ -127,6 +151,7 @@ namespace PCExpert
             BuildCatalog(root);
             BuildBottomBar(root);
             BuildToast(root);
+            BuildOrdersOverlay(root);
             BuildBoot(root);
             BuildResult(root);
             BuildMonitorCanvas(ctx);
@@ -306,30 +331,51 @@ namespace PCExpert
                 Place(sub.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(83f, -50f), new Vector2(280f, 16f));
             }
 
-            // order tabs
-            float tabsX = _mobile ? 452f : 360f;
-            float tabsY = _mobile ? 24f : 28f;
-            float tabW = _mobile ? 190f : 152f;
-            float tabH = _mobile ? 84f : 32f;
-            float tabStep = _mobile ? 200f : 160f;
+            // order selector (8 customer orders)
+            float ox = _mobile ? 452f : 360f;
             if (!_mobile)
             {
-                var orderLabel = MakeText(bar.transform, "OrderLabel", "ЗАКАЗ", 11, _fontBold, Hex("#6f8098"), TextAnchor.MiddleLeft);
-                Place(orderLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(362f, -10f), new Vector2(120f, 16f));
+                _orderLabel = MakeText(bar.transform, "OrderLabel", "ЗАКАЗ", 11, _fontBold, Hex("#6f8098"), TextAnchor.MiddleLeft);
+                Place(_orderLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(362f, -9f), new Vector2(320f, 16f));
             }
-            for (int i = 0; i < Catalog.Orders.Count; i++)
-            {
-                int idx = i;
-                var bg = MakeImage(bar.transform, "OrderTab_" + i, _roundedSmall, Hex("#121a26"), true);
-                Place(bg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tabsX + i * tabStep, -tabsY), new Vector2(tabW, tabH));
-                var txt = MakeText(bg.transform, "Text", Catalog.Orders[i].ShortTitle, _mobile ? 32 : 15, _fontBold, Hex("#8b9bb2"), TextAnchor.MiddleCenter);
-                Stretch(txt.rectTransform, 0f, 0f, 0f, 0f);
-                MakeButton(bg.gameObject, bg, () => _ctrl.SelectOrder(idx));
-                _orderTabBgs.Add(bg);
-                _orderTabTexts.Add(txt);
-            }
+            float ctrlY = _mobile ? 24f : 27f;
+            float arrowS = _mobile ? 84f : 34f;
+            float curW = _mobile ? 300f : 286f;
+            float curH = _mobile ? 84f : 36f;
+            float gap = _mobile ? 10f : 5f;
+            float smallW = _mobile ? 112f : 122f;
+
+            float x0 = ox;
+            var prevBg = MakeImage(bar.transform, "OrderPrev", _roundedSmall, Hex("#121a26"), true);
+            Place(prevBg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0, -ctrlY), new Vector2(arrowS, arrowS));
+            var prevTxt = MakeText(prevBg.transform, "T", "‹", _mobile ? 46 : 24, _fontBold, Hex("#c3cedd"), TextAnchor.MiddleCenter);
+            Stretch(prevTxt.rectTransform, 0f, 0f, 0f, 0f);
+            MakeButton(prevBg.gameObject, prevBg, () => _ctrl.StepOrder(-1));
+            float x1 = x0 + arrowS + gap;
+
+            _orderBtnBg = MakeImage(bar.transform, "OrderCurrent", _roundedSmall, Hex("#16263a"), true);
+            Place(_orderBtnBg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x1, -ctrlY), new Vector2(curW, curH));
+            _orderBtnText = MakeText(_orderBtnBg.transform, "T", "", _mobile ? 28 : 14, _fontBold, Hex("#e8f6ff"), TextAnchor.MiddleCenter);
+            Stretch(_orderBtnText.rectTransform, 6f, 0f, 6f, 0f);
+            _orderBtnText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            MakeButton(_orderBtnBg.gameObject, _orderBtnBg, () => ShowOrdersOverlay(true));
+            float x2 = x1 + curW + gap;
+
+            var nextBg = MakeImage(bar.transform, "OrderNext", _roundedSmall, Hex("#121a26"), true);
+            Place(nextBg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x2, -ctrlY), new Vector2(arrowS, arrowS));
+            var nextTxt = MakeText(nextBg.transform, "T", "›", _mobile ? 46 : 24, _fontBold, Hex("#c3cedd"), TextAnchor.MiddleCenter);
+            Stretch(nextTxt.rectTransform, 0f, 0f, 0f, 0f);
+            MakeButton(nextBg.gameObject, nextBg, () => _ctrl.StepOrder(1));
+            float x3 = x2 + arrowS + gap;
+
+            var allBg = MakeImage(bar.transform, "OrdersAll", _roundedSmall, Hex("#121a26"), true);
+            Place(allBg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x3, -ctrlY), new Vector2(smallW, arrowS));
+            var allTxt = MakeText(allBg.transform, "T", _mobile ? "Все" : "Все заказы", _mobile ? 26 : 13, _fontBold, Hex("#9fb0c6"), TextAnchor.MiddleCenter);
+            Stretch(allTxt.rectTransform, 0f, 0f, 0f, 0f);
+            MakeButton(allBg.gameObject, allBg, () => ShowOrdersOverlay(true));
+
             _orderBrief = MakeText(bar.transform, "OrderBrief", "", _mobile ? 1 : 14, _fontReg, Hex("#aab8ca"), TextAnchor.MiddleLeft);
-            Place(_orderBrief.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(362f, _mobile ? -84f : -64f), new Vector2(820f, 20f));
+            Place(_orderBrief.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(362f, -64f), new Vector2(720f, 20f));
             _orderBrief.horizontalOverflow = HorizontalWrapMode.Overflow;
             if (_mobile) _orderBrief.gameObject.SetActive(false);
 
@@ -592,6 +638,170 @@ namespace PCExpert
             _toastGroup.alpha = 0f;
         }
 
+        // ---------------------------------------------------------------- orders overlay
+        private static string Initials(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "?";
+            var parts = name.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return "?";
+            string s = parts[0].Substring(0, 1);
+            if (parts.Length > 1) s += parts[1].Substring(0, 1);
+            return s.ToUpperInvariant();
+        }
+
+        private void BuildOrdersOverlay(RectTransform root)
+        {
+            var bg = MakeImage(root, "OrdersOverlay", _rect, Hex("#02050a", 0.86f), true);
+            Stretch(bg.rectTransform, 0f, 0f, 0f, 0f);
+            _ordersRoot = bg.gameObject;
+
+            var panel = MakeImage(bg.transform, "Panel", _rounded, Hex("#0c131e", 0.995f), true);
+            float pw = _mobile ? 1780f : 1260f;
+            float ph = _mobile ? 1000f : 810f;
+            Place(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(pw, ph));
+
+            var title = MakeText(panel.transform, "Title", "ЗАКАЗЫ ОТ ПОКУПАТЕЛЕЙ", _mobile ? 34 : 24, _fontBold, Color.white, TextAnchor.MiddleLeft);
+            Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(_mobile ? 32f : 26f, _mobile ? -22f : -18f), new Vector2(_mobile ? 1300f : 900f, _mobile ? 46f : 34f));
+            title.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _ordersStats = MakeText(panel.transform, "Stats", "", _mobile ? 24 : 14, _fontReg, Hex("#8ea4bc"), TextAnchor.MiddleLeft);
+            Place(_ordersStats.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(_mobile ? 34f : 27f, _mobile ? -68f : -50f), new Vector2(_mobile ? 1500f : 1000f, _mobile ? 30f : 22f));
+            _ordersStats.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            float closeS = _mobile ? 76f : 42f;
+            var closeBg = MakeImage(panel.transform, "CloseBtn", _roundedSmall, Hex("#182230"), true);
+            Place(closeBg.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(_mobile ? -22f : -18f, _mobile ? -20f : -16f), new Vector2(closeS, closeS));
+            var closeTxt = MakeText(closeBg.transform, "T", "✕", _mobile ? 34 : 20, _fontBold, Hex("#d5dfec"), TextAnchor.MiddleCenter);
+            Stretch(closeTxt.rectTransform, 0f, 0f, 0f, 0f);
+            MakeButton(closeBg.gameObject, closeBg, () => ShowOrdersOverlay(false));
+
+            if (_mobile)
+            {
+                float vpX = 24f, vpY = 112f, vpW = 1700f, vpH = 862f;
+                var viewportImg = MakeImage(panel.transform, "OrdersViewport", _rect, new Color(0f, 0f, 0f, 0f), true);
+                _ordersViewport = viewportImg.rectTransform;
+                Place(_ordersViewport, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(vpX, -vpY), new Vector2(vpW, vpH));
+                _ordersViewport.gameObject.AddComponent<RectMask2D>();
+                _ordersContent = NewRect("OrdersContent", _ordersViewport);
+                _ordersContent.anchorMin = new Vector2(0f, 1f);
+                _ordersContent.anchorMax = new Vector2(1f, 1f);
+                _ordersContent.pivot = new Vector2(0f, 1f);
+                _ordersContent.anchoredPosition = Vector2.zero;
+                _ordersContent.sizeDelta = new Vector2(0f, Catalog.Orders.Count * 244f);
+                var scroll = _ordersViewport.gameObject.AddComponent<ScrollRect>();
+                _ordersScroll = scroll;
+                scroll.viewport = _ordersViewport;
+                scroll.content = _ordersContent;
+                scroll.horizontal = false; scroll.vertical = true;
+                scroll.movementType = ScrollRect.MovementType.Clamped;
+                scroll.inertia = true; scroll.decelerationRate = 0.12f; scroll.scrollSensitivity = 55f;
+                var sbTrack = MakeImage(panel.transform, "OrdersScrollbar", _roundedSmall, Hex("#18222f"), true);
+                Place(sbTrack.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(1732f, -vpY), new Vector2(6f, vpH));
+                var sb = sbTrack.gameObject.AddComponent<Scrollbar>();
+                var handle = MakeImage(sbTrack.transform, "Handle", _roundedSmall, Hex("#3d526b"), true);
+                handle.rectTransform.anchorMin = new Vector2(0f, 0f); handle.rectTransform.anchorMax = new Vector2(1f, 1f);
+                handle.rectTransform.offsetMin = Vector2.zero; handle.rectTransform.offsetMax = Vector2.zero;
+                sb.handleRect = handle.rectTransform; sb.targetGraphic = handle; sb.direction = Scrollbar.Direction.BottomToTop;
+                scroll.verticalScrollbar = sb; scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+                _ordersScrollbar = sb;
+            }
+
+            for (int i = 0; i < Catalog.Orders.Count; i++)
+            {
+                int idx = i;
+                Transform parentT = _mobile ? _ordersContent : panel.transform;
+                var cardBg = MakeImage(parentT, "OrderCard_" + i, _rounded, Hex("#131b27"), true);
+                if (_mobile)
+                    Place(cardBg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -i * 244f), new Vector2(1700f, 232f));
+                else
+                {
+                    int col = i % 2, row = i / 2;
+                    Place(cardBg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f + col * 620f, -86f - row * 180f), new Vector2(604f, 170f));
+                }
+                var accent = MakeImage(cardBg.transform, "Accent", _roundedSmall, Color.white);
+                if (_mobile) Place(accent.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(7f, 196f));
+                else Place(accent.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(4f, 140f));
+                float avS = _mobile ? 92f : 54f;
+                var avatar = MakeImage(cardBg.transform, "Avatar", _circle, Color.white);
+                Place(avatar.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(_mobile ? 36f : 24f, _mobile ? -24f : -16f), new Vector2(avS, avS));
+                var initials = MakeText(avatar.transform, "Initials", "", _mobile ? 36 : 20, _fontBold, Hex("#07131c"), TextAnchor.MiddleCenter);
+                Stretch(initials.rectTransform, 0f, 0f, 0f, 0f);
+                float tx = _mobile ? 152f : 92f;
+                var titleT = MakeText(cardBg.transform, "Title", "", _mobile ? 32 : 16, _fontBold, Color.white, TextAnchor.UpperLeft);
+                if (_mobile) Place(titleT.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -18f), new Vector2(1120f, 42f));
+                else Place(titleT.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -12f), new Vector2(292f, 24f));
+                titleT.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var clientT = MakeText(cardBg.transform, "Client", "", _mobile ? 24 : 13, _fontReg, Hex("#9fb0c6"), TextAnchor.UpperLeft);
+                if (_mobile) Place(clientT.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -62f), new Vector2(900f, 30f));
+                else Place(clientT.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -38f), new Vector2(350f, 20f));
+                clientT.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var payT = MakeText(cardBg.transform, "Payment", "", _mobile ? 28 : 14, _fontBold, Hex("#4ade80"), TextAnchor.UpperRight);
+                if (_mobile) Place(payT.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -18f), new Vector2(360f, 36f));
+                else Place(payT.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -12f), new Vector2(200f, 22f));
+                payT.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var diffT = MakeText(cardBg.transform, "Difficulty", "", _mobile ? 22 : 12, _fontMed, Hex("#7e8ea5"), TextAnchor.UpperRight);
+                if (_mobile) Place(diffT.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -56f), new Vector2(360f, 28f));
+                else Place(diffT.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -36f), new Vector2(200f, 18f));
+                var briefT = MakeText(cardBg.transform, "Brief", "", _mobile ? 24 : 13, _fontReg, Hex("#93a4ba"), TextAnchor.UpperLeft);
+                if (_mobile) Place(briefT.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -98f), new Vector2(1500f, 66f));
+                else Place(briefT.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -62f), new Vector2(492f, 38f));
+                briefT.verticalOverflow = VerticalWrapMode.Truncate;
+                var reqsT = MakeText(cardBg.transform, "Reqs", "", _mobile ? 22 : 12, _fontMed, Hex("#e2c069"), TextAnchor.UpperLeft);
+                if (_mobile) Place(reqsT.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -172f), new Vector2(1500f, 52f));
+                else Place(reqsT.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -108f), new Vector2(492f, 34f));
+                reqsT.verticalOverflow = VerticalWrapMode.Truncate;
+                var statusT = MakeText(cardBg.transform, "Status", "", _mobile ? 24 : 13, _fontBold, Hex("#7e8ea5"), TextAnchor.LowerRight);
+                if (_mobile) Place(statusT.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-24f, 18f), new Vector2(360f, 30f));
+                else Place(statusT.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-14f, 12f), new Vector2(230f, 20f));
+                var w = new OrderCardWidget { root = cardBg.gameObject, bg = cardBg, accent = accent, avatar = avatar, initials = initials, title = titleT, client = clientT, payment = payT, difficulty = diffT, brief = briefT, reqs = reqsT, status = statusT, index = idx };
+                w.button = MakeButton(cardBg.gameObject, cardBg, () => { _ctrl.SelectOrder(w.index); ShowOrdersOverlay(false); });
+                _orderCards.Add(w);
+            }
+
+            _ordersRoot.SetActive(false);
+        }
+
+        public void ShowOrdersOverlay(bool show)
+        {
+            if (_ordersRoot == null) return;
+            _ordersRoot.SetActive(show);
+            if (!show) return;
+            UpdateOrdersOverlay();
+            if (_ordersScroll != null)
+            {
+                _ordersScroll.StopMovement();
+                _ordersScroll.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private void UpdateOrdersOverlay()
+        {
+            if (_ordersRoot == null || !_ordersRoot.activeSelf) return;
+            _ordersStats.text = "Выполнено заказов: " + _ctrl.CompletedCount + " из " + Catalog.Orders.Count + "   •   Заработано: " + Fmt(_ctrl.Earned) + " ₽";
+            for (int i = 0; i < _orderCards.Count; i++)
+            {
+                var w = _orderCards[i];
+                var o = Catalog.Orders[w.index];
+                Color acc = Hex(o.Accent);
+                w.accent.color = acc;
+                w.avatar.color = Color.Lerp(acc, Color.white, 0.52f);
+                w.initials.text = Initials(o.Client);
+                w.title.text = o.Title;
+                w.client.text = o.Client + "  •  " + o.City;
+                w.payment.text = "Оплата: " + Fmt(o.Payment) + " ₽";
+                w.difficulty.text = "Сложность: " + o.Difficulty;
+                w.brief.text = o.Details;
+                string req = "Бюджет ≤ " + Fmt(o.Budget) + " ₽  •  Балл ≥ " + o.MinScore;
+                if (o.Reqs != null)
+                    for (int r = 0; r < o.Reqs.Count; r++) req += "  •  " + o.Reqs[r].Label;
+                w.reqs.text = "Условия: " + req;
+                bool active = w.index == _ctrl.OrderIndex;
+                bool done = _ctrl.IsCompleted(w.index);
+                w.bg.color = active ? Hex("#1d3148") : Hex("#131b27");
+                w.status.text = done ? "✓ ВЫПОЛНЕН" : (active ? "● ТЕКУЩИЙ ЗАКАЗ" : "● ДОСТУПЕН");
+                w.status.color = done ? Hex("#4ade80") : (active ? Color.Lerp(acc, Color.white, 0.35f) : Hex("#6d7f96"));
+            }
+        }
+
         // ---------------------------------------------------------------- boot overlay
         private void BuildBoot(RectTransform root)
         {
@@ -660,85 +870,152 @@ namespace PCExpert
             Stretch(bg.rectTransform, 0f, 0f, 0f, 0f);
             _resultRoot = bg.gameObject;
 
-            var panel = MakeImage(bg.transform, "Panel", _rounded, Hex("#0d1521", 0.99f));
-            Place(panel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(840f, 600f));
-            if (_mobile) panel.rectTransform.localScale = Vector3.one * 1.40f;
-            var ribbon = MakeImage(panel.transform, "Ribbon", _rect, Hex("#22d3ee", 0.9f));
+            var panelImg = MakeImage(bg.transform, "Panel", _rounded, Hex("#0d1521", 0.99f));
+            _resultPanel = panelImg.rectTransform;
+            Place(_resultPanel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(840f, 690f));
+            Transform panel = _resultPanel;
+
+            var ribbon = MakeImage(panel, "Ribbon", _rect, Hex("#22d3ee", 0.9f));
             ribbon.rectTransform.anchorMin = new Vector2(0f, 1f);
             ribbon.rectTransform.anchorMax = new Vector2(1f, 1f);
             ribbon.rectTransform.pivot = new Vector2(0.5f, 1f);
             ribbon.rectTransform.anchoredPosition = new Vector2(0f, 0f);
             ribbon.rectTransform.sizeDelta = new Vector2(0f, 4f);
 
-            _resTitle = MakeText(panel.transform, "Title", "", 34, _fontBold, Color.white, TextAnchor.MiddleCenter);
-            Place(_resTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(780f, 44f));
-            _resSubtitle = MakeText(panel.transform, "Subtitle", "", 16, _fontReg, Hex("#8b9db4"), TextAnchor.MiddleCenter);
-            Place(_resSubtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -86f), new Vector2(780f, 24f));
+            _resTitle = MakeText(panel, "Title", "", 34, _fontBold, Color.white, TextAnchor.MiddleCenter);
+            Place(_resTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(790f, 44f));
+            _resSubtitle = MakeText(panel, "Subtitle", "", 16, _fontReg, Hex("#8b9db4"), TextAnchor.MiddleCenter);
+            Place(_resSubtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -80f), new Vector2(790f, 24f));
             _resSubtitle.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            MakeResultRow(panel.transform, -142f, out _resLabel1, out _resValue1, out _resCheck1);
-            MakeResultRow(panel.transform, -204f, out _resLabel2, out _resValue2, out _resCheck2);
-            MakeResultRow(panel.transform, -266f, out _resLabel3, out _resValue3, out _resCheck3);
+            _resRows.Clear();
+            for (int i = 0; i < 9; i++)
+            {
+                var row = MakeImage(panel, "Row_" + i, _roundedSmall, Hex("#121c2a", 0.9f));
+                Place(row.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -132f - i * 58f), new Vector2(760f, 50f));
+                var label = MakeText(row.transform, "Label", "", 15, _fontMed, Hex("#93a4ba"), TextAnchor.MiddleLeft);
+                Place(label.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(330f, 26f));
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var value = MakeText(row.transform, "Value", "", 15, _fontBold, Color.white, TextAnchor.MiddleRight);
+                Place(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-64f, 0f), new Vector2(346f, 26f));
+                value.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var check = MakeText(row.transform, "Check", "", 22, _fontBold, Hex("#4ade80"), TextAnchor.MiddleCenter);
+                Place(check.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(34f, 30f));
+                _resRows.Add(new ResultRow { root = row.gameObject, rt = row.rectTransform, label = label, value = value, check = check });
+            }
 
-            _resVerdict = MakeText(panel.transform, "Verdict", "", 19, _fontMed, Hex("#a9b8cc"), TextAnchor.MiddleCenter);
-            Place(_resVerdict.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -356f), new Vector2(760f, 64f));
+            _resVerdict = MakeText(panel, "Verdict", "", 18, _fontMed, Hex("#a9b8cc"), TextAnchor.MiddleCenter);
+            Place(_resVerdict.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -344f), new Vector2(770f, 84f));
+            _resPayment = MakeText(panel, "Payment", "", 18, _fontBold, Hex("#4ade80"), TextAnchor.MiddleCenter);
+            Place(_resPayment.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -430f), new Vector2(770f, 28f));
+            _resPayment.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // buttons
-            var restartBg = MakeImage(panel.transform, "RestartBtn", _roundedSmall, Hex("#1a2434"), true);
-            Place(restartBg.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-146f, 44f), new Vector2(262f, 56f));
+            var restartBg = MakeImage(panel, "RestartBtn", _roundedSmall, Hex("#1a2434"), true);
+            Place(restartBg.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-146f, 40f), new Vector2(262f, 56f));
             var restartTxt = MakeText(restartBg.transform, "Text", "Собрать заново", 17, _fontBold, Hex("#d5dfec"), TextAnchor.MiddleCenter);
             Stretch(restartTxt.rectTransform, 0f, 0f, 0f, 0f);
             MakeButton(restartBg.gameObject, restartBg, () => _ctrl.RestartBuild());
 
-            var contBg = MakeImage(panel.transform, "ContinueBtn", _roundedSmall, Hex("#22d3ee"), true);
-            Place(contBg.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(146f, 44f), new Vector2(262f, 56f));
-            var contTxt = MakeText(contBg.transform, "Text", "Продолжить", 17, _fontBold, Hex("#04202b"), TextAnchor.MiddleCenter);
-            Stretch(contTxt.rectTransform, 0f, 0f, 0f, 0f);
-            MakeButton(contBg.gameObject, contBg, () => _ctrl.ContinueAfterResult());
+            var contBg = MakeImage(panel, "ContinueBtn", _roundedSmall, Hex("#22d3ee"), true);
+            Place(contBg.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(146f, 40f), new Vector2(262f, 56f));
+            _resPrimaryLabel = MakeText(contBg.transform, "Text", "Продолжить", 17, _fontBold, Hex("#04202b"), TextAnchor.MiddleCenter);
+            Stretch(_resPrimaryLabel.rectTransform, 0f, 0f, 0f, 0f);
+            _resPrimaryBtn = MakeButton(contBg.gameObject, contBg, () => _ctrl.ResultPrimaryAction());
 
             _resultRoot.SetActive(false);
         }
 
-        private void MakeResultRow(Transform parent, float y, out Text label, out Text value, out Text check)
-        {
-            var row = MakeImage(parent, "Row", _roundedSmall, Hex("#121c2a", 0.9f));
-            Place(row.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(740f, 52f));
-            label = MakeText(row.transform, "Label", "", 16, _fontMed, Hex("#93a4ba"), TextAnchor.MiddleLeft);
-            Place(label.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(260f, 26f));
-            value = MakeText(row.transform, "Value", "", 16, _fontBold, Color.white, TextAnchor.MiddleRight);
-            Place(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-64f, 0f), new Vector2(420f, 26f));
-            check = MakeText(row.transform, "Check", "", 22, _fontBold, Hex("#4ade80"), TextAnchor.MiddleCenter);
-            Place(check.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(34f, 30f));
-        }
-
-        public void ShowResult(OrderDef order, BuildState state, bool budgetOk, bool scoreOk)
+        public void ShowResult(OrderDef order, BuildState state, bool budgetOk, bool scoreOk, bool paidNow, bool alreadyDone, bool hasNextOrder)
         {
             _resultRoot.SetActive(true);
-            bool allOk = budgetOk && scoreOk;
-            _resTitle.text = allOk ? "ЗАКАЗ ВЫПОЛНЕН" : "СБОРКА ГОТОВА";
+            var labels = new List<string>();
+            var values = new List<string>();
+            var checks = new List<bool>();
+
+            labels.Add("Стоимость сборки");
+            values.Add(Fmt(state.TotalPrice) + " ₽  /  бюджет " + Fmt(order.Budget) + " ₽");
+            checks.Add(budgetOk);
+            labels.Add("Балл производительности");
+            values.Add(state.TotalPerf + "  /  нужно ≥ " + order.MinScore);
+            checks.Add(scoreOk);
+            labels.Add("Энергопотребление");
+            values.Add(state.TotalPower + " Вт  /  БП " + state.PsuWatts + " Вт");
+            checks.Add(true);
+
+            bool reqsOk = true;
+            var failed = new List<string>();
+            if (order.Reqs != null)
+            {
+                for (int i = 0; i < order.Reqs.Count; i++)
+                {
+                    var req = order.Reqs[i];
+                    string actual;
+                    bool ok = OrderRules.IsSatisfied(order, state, req, out actual);
+                    labels.Add(req.Label);
+                    values.Add(ok ? actual : actual + " — не подходит");
+                    checks.Add(ok);
+                    if (!ok) { reqsOk = false; failed.Add(req.Label); }
+                }
+            }
+            bool allOk = budgetOk && scoreOk && reqsOk;
+
+            for (int i = 0; i < _resRows.Count; i++)
+            {
+                var row = _resRows[i];
+                if (i >= labels.Count) { row.root.SetActive(false); continue; }
+                row.root.SetActive(true);
+                row.rt.anchoredPosition = new Vector2(0f, -132f - i * 58f);
+                row.label.text = labels[i];
+                row.value.text = values[i];
+                row.check.text = checks[i] ? "✓" : "✗";
+                row.check.color = checks[i] ? Hex("#4ade80") : Hex("#f87171");
+                row.value.color = checks[i] ? Color.white : Hex("#f0a0a0");
+            }
+
+            float verdictY = -(132f + (labels.Count - 1) * 58f + 50f + 24f);
+            _resVerdict.rectTransform.anchoredPosition = new Vector2(0f, verdictY);
+            _resPayment.rectTransform.anchoredPosition = new Vector2(0f, verdictY - 88f);
+            float panelH = 690f + Mathf.Max(0, labels.Count - 3) * 58f;
+            _resultPanel.sizeDelta = new Vector2(840f, panelH);
+            float scale = _mobile ? Mathf.Min(1.40f, 1010f / panelH) : 1f;
+            _resultPanel.localScale = Vector3.one * scale;
+
+            _resTitle.text = allOk ? "ЗАКАЗ ВЫПОЛНЕН" : "ЗАКАЗ НЕ ВЫПОЛНЕН";
             _resTitle.color = allOk ? Hex("#4ade80") : Hex("#fbbf24");
-            _resSubtitle.text = order.Title + "  •  " + order.Client;
+            _resSubtitle.text = order.Title + "  •  " + order.Client + ", " + order.City;
 
-            _resLabel1.text = "Стоимость сборки";
-            _resValue1.text = Fmt(state.TotalPrice) + " ₽  /  бюджет " + Fmt(order.Budget) + " ₽";
-            _resCheck1.text = budgetOk ? "✓" : "✗";
-            _resCheck1.color = budgetOk ? Hex("#4ade80") : Hex("#f87171");
+            if (allOk)
+            {
+                _resVerdict.text = "Отличная работа! Заказчик доволен сборкой.";
+                _resVerdict.color = Hex("#8be3ac");
+            }
+            else
+            {
+                var reasons = new List<string>();
+                if (!budgetOk) reasons.Add("бюджет превышен");
+                if (!scoreOk) reasons.Add("не хватает производительности");
+                if (!reqsOk) reasons.Add("не выполнено: " + string.Join(", ", failed.ToArray()));
+                _resVerdict.text = "Заказчик не принял работу — " + string.Join("; ", reasons.ToArray()) + ".";
+                _resVerdict.color = Hex("#f6b3b3");
+            }
 
-            _resLabel2.text = "Балл производительности";
-            _resValue2.text = state.TotalPerf + "  /  нужно ≥ " + order.MinScore;
-            _resCheck2.text = scoreOk ? "✓" : "✗";
-            _resCheck2.color = scoreOk ? Hex("#4ade80") : Hex("#f87171");
-
-            _resLabel3.text = "Энергопотребление";
-            _resValue3.text = state.TotalPower + " Вт  /  БП " + state.PsuWatts + " Вт";
-            _resCheck3.text = "✓";
-            _resCheck3.color = Hex("#4ade80");
-
-            if (allOk) _resVerdict.text = "Отличная работа! Заказчик доволен сборкой.";
-            else if (!budgetOk && !scoreOk) _resVerdict.text = "Бюджет превышен, и производительности всё ещё не хватает.";
-            else if (!budgetOk) _resVerdict.text = "Бюджет превышен — заказчик не готов столько платить.";
-            else _resVerdict.text = "Производительности не хватает — заказчик ждал большего.";
-            _resVerdict.color = allOk ? Hex("#8be3ac") : Hex("#f6b3b3");
+            if (allOk && paidNow)
+            {
+                _resPayment.text = "Оплата заказа: +" + Fmt(order.Payment) + " ₽   •   всего заработано: " + Fmt(_ctrl.Earned) + " ₽";
+                _resPayment.color = Hex("#4ade80");
+            }
+            else if (allOk && alreadyDone)
+            {
+                _resPayment.text = "Заказ уже был выполнен ранее — оплата не начисляется";
+                _resPayment.color = Hex("#8ea4bc");
+            }
+            else
+            {
+                _resPayment.text = "Оплата не начислена";
+                _resPayment.color = Hex("#f6b3b3");
+            }
+            _resPrimaryLabel.text = hasNextOrder ? "Следующий заказ" : "Продолжить";
         }
 
         public void HideResult() { _resultRoot.SetActive(false); }
@@ -835,12 +1112,15 @@ namespace PCExpert
             _scoreSub.text = "цель ≥ " + order.MinScore;
             _scoreSub.color = Hex("#8393a8");
 
-            for (int i = 0; i < _orderTabBgs.Count; i++)
-            {
-                bool sel = i == _ctrl.OrderIndex;
-                _orderTabBgs[i].color = sel ? Hex("#1c3a52") : Hex("#121a26");
-                _orderTabTexts[i].color = sel ? Hex("#e8f6ff") : Hex("#8b9bb2");
-            }
+            int orderNo = _ctrl.OrderIndex + 1, orderTotal = Catalog.Orders.Count;
+            if (_orderLabel != null)
+                _orderLabel.text = "ЗАКАЗ " + orderNo + " ИЗ " + orderTotal + "  •  ВЫПОЛНЕНО: " + _ctrl.CompletedCount;
+            if (_orderBtnText != null)
+                _orderBtnText.text = _mobile
+                    ? (orderNo + "/" + orderTotal + " • " + order.ShortTitle)
+                    : (order.ShortTitle + " • " + order.Client);
+            if (_orderBtnBg != null)
+                _orderBtnBg.color = Color.Lerp(Hex("#16263a"), Hex(order.Accent), 0.24f);
             _orderBrief.text = order.Brief;
 
             // category buttons
@@ -979,6 +1259,8 @@ namespace PCExpert
                     _powerHint.color = Hex("#4ade80");
                 }
             }
+
+            UpdateOrdersOverlay();
         }
     }
 }
