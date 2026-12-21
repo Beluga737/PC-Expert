@@ -56,7 +56,7 @@ namespace PCExpert
             Add("PlasticGray", "#3a404b", 0.0f, 0.40f);
             Add("PlasticLight", "#c3c8d1", 0.0f, 0.45f);
             Add("Rubber", "#0b0b0d", 0.0f, 0.22f);
-            Add("DeskMat", "#161a25", 0.0f, 0.28f);
+            Add("DeskMat", "#15171c", 0.0f, 0.28f);
             Add("PCBBlack", "#11171d", 0.12f, 0.48f);
             Add("PCBBlue", "#0e2140", 0.12f, 0.48f);
             Add("PCBGreen", "#0d3320", 0.12f, 0.48f);
@@ -70,7 +70,7 @@ namespace PCExpert
             Add("AccentBlue", "#3b82f6", 0.15f, 0.50f);
             Add("AccentGreen", "#32c973", 0.15f, 0.50f);
             Add("AccentOrange", "#f59e0b", 0.15f, 0.50f);
-            Add("AccentTeal", "#2dd4bf", 0.15f, 0.50f);
+            Add("AccentTeal", "#2a8a99", 0.15f, 0.50f);
             Add("AccentPurple", "#8b5cf6", 0.15f, 0.50f);
             Add("AccentWhite", "#eef1f5", 0.10f, 0.50f);
             Add("LabelWhite", "#e8ebf0", 0.0f, 0.36f);
@@ -80,7 +80,7 @@ namespace PCExpert
             Add("ScreenGlass", "#04070d", 0.25f, 0.94f);
             Add("LampGlow", "#ffd9a0", 0.0f, 0.4f, false, 3.2f);
 
-            Add("LED_Cyan", "#22d3ee", 0.0f, 0.5f, true);
+            Add("LED_Cyan", "#3fc4d9", 0.0f, 0.5f, true);
             Add("LED_White", "#eaf2ff", 0.0f, 0.5f, true);
             Add("LED_Red", "#ff4040", 0.0f, 0.5f, true);
             Add("LED_Green", "#3ee06a", 0.0f, 0.5f, true);

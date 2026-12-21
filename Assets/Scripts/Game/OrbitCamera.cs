@@ -217,7 +217,8 @@ namespace PCExpert
                     TouchState st;
                     if (_touches.TryGetValue(id0, out st) && st.dragging && !st.pinch)
                     {
-                        _yawT += delta0.x * 0.24f;
+                        // Phone orbit: swipe right turns the view left, swipe left turns it right.
+                        _yawT -= delta0.x * 0.24f;
                         _pitchT -= delta0.y * 0.18f;
                         Clamp();
                     }

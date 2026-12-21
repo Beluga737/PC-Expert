@@ -17,7 +17,8 @@ public static class BuildAndroid
         PlayerSettings.companyName = "Beluga";
         PlayerSettings.productName = "PC Expert";
         PlayerSettings.SetApplicationIdentifier(nb, "com.beluga.pcexpert");
-        PlayerSettings.bundleVersion = "0.1.0";
+        PlayerSettings.bundleVersion = "0.4.0";
+        PlayerSettings.Android.bundleVersionCode = 4;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToPortrait = false;
         PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
@@ -30,7 +31,8 @@ public static class BuildAndroid
         AssetDatabase.SaveAssets();
 
         var args = Environment.GetCommandLineArgs();
-        string output = Path.Combine(Directory.GetCurrentDirectory(), "Builds", "PCExpert.apk");
+        string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+        string output = Path.Combine(projectRoot, "Builds", "PCExpert.apk");
         for (int i = 0; i < args.Length - 1; i++)
             if (args[i] == "-buildOutput") output = args[i + 1];
         Directory.CreateDirectory(Path.GetDirectoryName(output));

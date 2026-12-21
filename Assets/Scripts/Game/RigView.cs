@@ -27,7 +27,10 @@ namespace PCExpert
         private const float Accel = 2400f;
 
         public bool AllowSlotClicks = true;
+        public bool Interactive = true;
         public System.Action<PartCategory> OnSlotClicked;
+        /// <summary>Optional first claim on a click (for example, the monitor screen). Return true if handled.</summary>
+        public System.Func<Vector2, bool> BeforeClick;
 
         public void Init(Transform rigRoot)
         {
@@ -91,7 +94,7 @@ namespace PCExpert
             _booted = on;
             for (int i = 0; i < _spinners.Count; i++)
                 _spinners[i].target = on ? _spinners[i].speed : 0f;
-            Palette.SetLedPower(on ? 2.6f : 0.08f);
+            Palette.SetLedPower(on ? 2.2f : 0.05f);
         }
 
         private IEnumerator SlideIn(Transform t)
@@ -169,7 +172,7 @@ namespace PCExpert
 
         private void HandleClicks()
         {
-            if (!AllowSlotClicks || _rigRoot == null) return;
+            if (!Interactive || !AllowSlotClicks || _rigRoot == null) return;
             var mouse = Mouse.current;
             if (mouse == null) return;
             if (!mouse.leftButton.wasReleasedThisFrame) return;
@@ -182,6 +185,8 @@ namespace PCExpert
         /// <summary>Raycasts installed parts at a screen position and raises OnSlotClicked when something is hit.</summary>
         public bool TryClickAt(Vector2 screenPos)
         {
+            if (!Interactive) return false;
+            if (BeforeClick != null && BeforeClick(screenPos)) return true;
             if (_rigRoot == null) return false;
             var cam = Camera.main;
             if (cam == null) return false;

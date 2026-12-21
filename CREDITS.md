@@ -20,6 +20,17 @@ HDRI:
 - **Noto Sans** (Regular / Medium / Bold) — SIL Open Font License 1.1
 - **JetBrains Mono** (Regular / Bold) — SIL Open Font License 1.1
 
+## Звуки — Kenney (CC0)
+
+Звуковые эффекты в `Assets/Resources/Audio` взяты из бесплатных наборов Kenney, лицензия CC0 1.0 — https://kenney.nl/license:
+
+- **UI Audio** — `hover.ogg`
+- **Interface Sounds** — `click.ogg`, `select.ogg`, `toggle.ogg`, `nav.ogg`, `open.ogg`, `back.ogg`, `maximize.ogg`, `minimize.ogg`, `close.ogg`, `drop.ogg`, `confirm.ogg`, `confirm_soft.ogg`, `boot_ready.ogg`, `fanfare.ogg`, `error.ogg`, `error_long.ogg`, `bong.ogg`, `tick.ogg`
+- **Digital Audio** — `power_on.ogg`, `power_off.ogg`, `test_start.ogg`, `boot_beep.ogg`
+- **Sci-Fi Sounds** — `fan_loop.ogg`, `test_loop.ogg`, `impact.ogg`
+
+Файлы переименованы для использования в игре; список соответствий — в `Assets/Resources/Audio/LICENSE_Kenney.txt`.
+
 ## Собственные ассеты
 
 3D-модели комплектующих (корпуса, материнские платы, процессоры, кулеры, ОЗУ, видеокарты,

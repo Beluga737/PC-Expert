@@ -1,0 +1,10 @@
+The audio clips in this folder are from Kenney (https://kenney.nl) asset packs:
+- UI Audio
+- Interface Sounds
+- Digital Audio
+- Sci-Fi Sounds
+
+All are released under Creative Commons Zero (CC0 1.0):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Files were renamed for use in PC Expert. See CREDITS.md for the pack list.
