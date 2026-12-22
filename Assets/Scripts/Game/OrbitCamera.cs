@@ -81,6 +81,27 @@ namespace PCExpert
             }
         }
 
+        /// <summary>Gentle camera lean toward the part group being edited; R returns to the overview.</summary>
+        public void FocusCategory(PartCategory cat)
+        {
+            Vector3 off;
+            float zoom;
+            switch (cat)
+            {
+                case PartCategory.Case: off = new Vector3(-0.04f, 0.02f, 0f); zoom = 0.10f; break;
+                case PartCategory.Motherboard: off = new Vector3(-0.10f, 0.05f, 0f); zoom = 0.15f; break;
+                case PartCategory.Cpu: off = new Vector3(-0.13f, 0.08f, 0f); zoom = 0.17f; break;
+                case PartCategory.Cooler: off = new Vector3(-0.12f, 0.10f, 0f); zoom = 0.17f; break;
+                case PartCategory.Ram: off = new Vector3(-0.12f, 0.07f, 0f); zoom = 0.15f; break;
+                case PartCategory.Gpu: off = new Vector3(-0.10f, 0.02f, 0f); zoom = 0.15f; break;
+                case PartCategory.Storage: off = new Vector3(-0.07f, 0.02f, 0f); zoom = 0.11f; break;
+                default: off = new Vector3(-0.10f, -0.03f, 0f); zoom = 0.13f; break;
+            }
+            _targetT = DefaultTarget + off;
+            _distT = Mathf.Clamp(DefaultDistance - zoom, _minDist, _maxDist);
+            _pitchT = Mathf.Clamp(DefaultPitch + 1.5f, -4f, 46f);
+        }
+
         private void Update()
         {
             var mouse = Mouse.current;

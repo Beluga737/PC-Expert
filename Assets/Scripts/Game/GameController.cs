@@ -6,6 +6,17 @@ using UnityEngine.UI;
 
 namespace PCExpert
 {
+    public enum SmartActionKind { None, OpenMail, OpenShop, InstallPart, ReplacePsu, OpenOS, BringPcToDesk }
+
+    public struct SmartAction
+    {
+        public SmartActionKind Kind;
+        public PartCategory Category;
+        public PartDef Part;
+        public string Label;
+        public string Detail;
+    }
+
     /// <summary>Gameplay loop: apartment, email orders, parts procurement and delivery, sleep/day cycle,
     /// movable PCs on the desk and floor, boot sequence and PC Expert OS.</summary>
     public class GameController : MonoBehaviour
@@ -28,6 +39,10 @@ namespace PCExpert
         public string SeasonName { get { return _cycle != null ? _cycle.SeasonName : ""; } }
         public string DayPhaseName { get { return _cycle != null ? _cycle.PhaseName : ""; } }
 
+        public int ReviewsCount { get; private set; }
+        public int StarsTotal { get; private set; }
+        public float Rating { get { return ReviewsCount > 0 ? (float)StarsTotal / ReviewsCount : 0f; } }
+        public bool IsDevBuild { get { return DevBuild.Enabled; } }
         public ApartmentTier Apartment { get { return Apartments.Tiers[Mathf.Clamp(ApartmentLevel, 0, Apartments.Tiers.Length - 1)]; } }
         public List<EmailOffer> Emails { get { return _emails; } }
         public List<ActiveOrder> ActiveOrders { get { return _active; } }
@@ -74,9 +89,11 @@ namespace PCExpert
             Palette.Init();
             Palette.SetLedPower(0.05f);
             Day = 1;
-            Cash = 0;
-            Earned = 0;
+            Cash = DevBuild.Enabled ? DevBuild.StartCash : 0;
+            Earned = DevBuild.Enabled ? DevBuild.StartCash : 0;
             CompletedCount = 0;
+            ReviewsCount = 0;
+            StarsTotal = 0;
             ApartmentLevel = 0;
             Category = PartCategory.Case;
 
@@ -105,6 +122,8 @@ namespace PCExpert
             SpawnEmail(_nextTemplate++);
             SpawnEmail(_nextTemplate++);
             RefreshAll();
+            if (DevBuild.Enabled)
+                _ui.ShowToast("Dev-сборка · стартовый капитал " + GameUI.Fmt(DevBuild.StartCash) + " ₽", 2);
         }
 
         private void OnScreenTap(Vector2 pos)
@@ -525,7 +544,11 @@ namespace PCExpert
         // ------------------------------------------------------------ selection
         public void SelectCategory(PartCategory cat, bool playSound = true)
         {
-            if (playSound) AudioDirector.Play(Sfx.Select, 0.42f);
+            if (playSound)
+            {
+                AudioDirector.Play(Sfx.Select, 0.42f);
+                if (_orbit != null && !WalkMode && !IsBooting) _orbit.FocusCategory(cat);
+            }
             Category = cat;
             SelectedPart = null;
             var ao = CurrentOrder;
@@ -922,7 +945,22 @@ namespace PCExpert
                 paidNow = true;
             }
 
-            _ui.ShowResult(ao.Def, _deskPc.State, budgetOk, scoreOk, paidNow, false, _active.Count > 1);
+            int reviewStars = 0;
+            string reviewText = null;
+            if (allOk)
+            {
+                var st = _deskPc.State;
+                bool tightPsu = st.PsuWatts > 0 && st.PsuWatts * 0.85f < st.TotalPower;
+                reviewStars = tightPsu ? 4 : 5;
+                reviewText = ReviewLineFor(ao.Def.Id, tightPsu);
+                if (paidNow)
+                {
+                    ReviewsCount++;
+                    StarsTotal += reviewStars;
+                }
+            }
+
+            _ui.ShowResult(ao.Def, _deskPc.State, budgetOk, scoreOk, paidNow, false, _active.Count > 1, reviewStars, reviewText);
             _ui.SetMonitor(allOk ? "Заказ выполнен" : "Есть замечания",
                 "Балл: " + _deskPc.State.TotalPerf + " · " + GameUI.Fmt(_deskPc.State.TotalPrice) + " ₽",
                 allOk ? GameUI.ColPositive : GameUI.ColWarning, "PC Expert OS");
@@ -1040,6 +1078,169 @@ namespace PCExpert
                 }
             }
             else if (kind == 5) MoveDeskPcToFloor();
+        }
+
+        // ------------------------------------------------------------ smart next step
+        private static string ShortCategoryName(PartCategory c)
+        {
+            switch (c)
+            {
+                case PartCategory.Case: return "Корпус";
+                case PartCategory.Motherboard: return "Плата";
+                case PartCategory.Cpu: return "ЦП";
+                case PartCategory.Cooler: return "Кулер";
+                case PartCategory.Ram: return "ОЗУ";
+                case PartCategory.Gpu: return "Видео";
+                case PartCategory.Storage: return "SSD";
+                default: return "БП";
+            }
+        }
+
+        private static string ReviewLineFor(string orderId, bool tightPsu)
+        {
+            switch (orderId)
+            {
+                case "office":
+                    return tightPsu ? "Работает, но блоку питания нужен запас — лучше заменить." : "Тихий и аккуратный ПК, 1С и браузер работают быстро. Спасибо.";
+                case "student":
+                    return tightPsu ? "Для учёбы хватает, но блоку питания тесновато." : "Учёба и игры идут отлично, накопитель быстрый. Спасибо.";
+                case "streamer":
+                    return tightPsu ? "Стримить можно, но блоку питания нужен запас побольше." : "Стрим в 1440p без просадок, кулер почти не слышно. Отличная работа.";
+                case "designer":
+                    return tightPsu ? "Сборка тихая и аккуратная, но БП лучше взять с запасом." : "Белый корпус выглядит именно так, как я хотела, и работает тихо. Спасибо.";
+                case "htpc":
+                    return tightPsu ? "Компактно и удобно, но блоку питания не хватает запаса." : "Компактный, тихий и быстрый — идеально для гостиной. Спасибо.";
+                case "video":
+                    return tightPsu ? "4K монтируется, но блоку питания нужен запас." : "4K-монтаж идёт плавно, копирование с M.2 очень быстрое. Спасибо.";
+                case "render":
+                    return tightPsu ? "Рендер идёт, но БП работает близко к пределу." : "Рендер и нейросети идут стабильно, температура в норме. Спасибо.";
+                case "hardcore":
+                    return tightPsu ? "Игры летают, но блоку питания нужен запас побольше." : "4K на максимальных настройках без просадок. Очень доволен сборкой.";
+                default:
+                    return tightPsu ? "Работает хорошо, но блоку питания нужен запас." : "Всё работает как нужно. Спасибо.";
+            }
+        }
+
+        /// <summary>One recommended next action for the current state (used by the smart button in the bottom bar).</summary>
+        public SmartAction GetSmartAction()
+        {
+            var step = new SmartAction { Kind = SmartActionKind.None, Detail = "" };
+            if (IsBooting) return step;
+            if (_active.Count == 0)
+            {
+                step.Kind = SmartActionKind.OpenMail;
+                step.Label = "Открыть почту";
+                step.Detail = "Примите заказ от клиента в «Почте»";
+                return step;
+            }
+            if (_deskPc == null)
+            {
+                ActiveOrder pick = null;
+                for (int i = 0; i < _active.Count; i++)
+                    if (PcForOrder(_active[i]) != null) { pick = _active[i]; break; }
+                if (pick != null)
+                {
+                    step.Kind = SmartActionKind.BringPcToDesk;
+                    step.Label = "Вернуть на стол";
+                    step.Detail = "Заказ «" + pick.Def.ShortTitle + "» ждёт на полу · нажмите, чтобы вернуть на стол";
+                    return step;
+                }
+                return step;
+            }
+            var ao = CurrentOrder;
+            var st = _deskPc.State;
+            if (Powered)
+            {
+                step.Kind = SmartActionKind.OpenOS;
+                step.Label = "Открыть ОС";
+                step.Detail = "ПК работает · тесты и сдача заказа — в PC Expert OS на мониторе";
+                return step;
+            }
+            if (ao == null) return step;
+
+            if (st.IsComplete)
+            {
+                if (st.PsuOk) return step;
+                PartDef currentPsu = st.Get(PartCategory.Psu);
+                PartDef best = null;
+                for (int i = 0; i < ao.Parts.Count; i++)
+                {
+                    var op = ao.Parts[i];
+                    if (!op.Delivered || op.Part.Category != PartCategory.Psu) continue;
+                    if (op.Part == currentPsu) continue;
+                    if (best == null || op.Part.PsuWatts > best.PsuWatts) best = op.Part;
+                }
+                if (best != null && best.PsuWatts >= st.TotalPower)
+                {
+                    step.Kind = SmartActionKind.ReplacePsu;
+                    step.Category = PartCategory.Psu;
+                    step.Part = best;
+                    step.Label = "Заменить: БП";
+                    step.Detail = "Поставить " + best.Name + " (" + best.PsuWatts + " Вт) вместо " + (currentPsu != null ? currentPsu.Name : "текущего БП");
+                    return step;
+                }
+                step.Kind = SmartActionKind.OpenShop;
+                step.Label = "Открыть закупки";
+                step.Detail = "БП не тянет: нужно ≥ " + st.TotalPower + " Вт · подберите блок питания в «Закупках»";
+                return step;
+            }
+
+            // first missing category that has a delivered compatible part waiting on the stock
+            for (int c = 0; c < Catalog.Categories.Length; c++)
+            {
+                var cat = Catalog.Categories[c];
+                if (st.Has(cat)) continue;
+                for (int i = 0; i < ao.Parts.Count; i++)
+                {
+                    var op = ao.Parts[i];
+                    if (!op.Delivered || op.Part.Category != cat) continue;
+                    string reason;
+                    if (!st.CheckCompatibility(op.Part, out reason)) continue;
+                    step.Kind = SmartActionKind.InstallPart;
+                    step.Category = cat;
+                    step.Part = op.Part;
+                    step.Label = "Вставить: " + ShortCategoryName(cat);
+                    step.Detail = "Установить «" + op.Part.Name + "» · " + op.Part.Specs;
+                    return step;
+                }
+            }
+            step.Kind = SmartActionKind.OpenShop;
+            step.Label = "Открыть закупки";
+            step.Detail = "Для сборки не хватает совместимых деталей · закажите их в «Закупках»";
+            return step;
+        }
+
+        public void ExecuteSmartAction()
+        {
+            if (IsBooting) return;
+            var step = GetSmartAction();
+            switch (step.Kind)
+            {
+                case SmartActionKind.OpenMail:
+                    _ui.ShowMailOverlay();
+                    break;
+                case SmartActionKind.OpenShop:
+                    _ui.ShowShopOverlay();
+                    break;
+                case SmartActionKind.OpenOS:
+                    _ui.ShowOS(false);
+                    break;
+                case SmartActionKind.BringPcToDesk:
+                    for (int i = 0; i < _active.Count; i++)
+                    {
+                        if (PcForOrder(_active[i]) != null) { BringOrderToDesk(_active[i]); break; }
+                    }
+                    break;
+                case SmartActionKind.InstallPart:
+                case SmartActionKind.ReplacePsu:
+                    if (step.Part != null && _deskPc != null)
+                    {
+                        Category = step.Part.Category;
+                        SelectedPart = step.Part;
+                        InstallSelected();
+                    }
+                    break;
+            }
         }
 
         // ------------------------------------------------------------ monitor / refresh

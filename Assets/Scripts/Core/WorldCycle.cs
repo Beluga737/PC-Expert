@@ -298,10 +298,10 @@ namespace PCExpert
         }
 
         // ------------------------------------------------------------ interior lighting moods
-        private static readonly LightMood WinterLight = L(C(0.82f, 0.90f, 1.00f), 1.05f, C(0.72f, 0.84f, 1.00f), 2.20f, C(0.58f, 0.64f, 0.76f), 0.85f, 3f, 0.36f);
-        private static readonly LightMood SpringLight = L(C(1.00f, 0.96f, 0.88f), 1.20f, C(0.86f, 0.93f, 1.00f), 2.35f, C(0.68f, 0.72f, 0.76f), 1.00f, 6f, 0.38f);
-        private static readonly LightMood SummerLight = L(C(1.00f, 0.95f, 0.84f), 1.30f, C(1.00f, 0.96f, 0.86f), 2.50f, C(0.72f, 0.73f, 0.72f), 1.08f, 7f, 0.40f);
-        private static readonly LightMood AutumnLight = L(C(1.00f, 0.85f, 0.66f), 1.10f, C(1.00f, 0.80f, 0.58f), 2.15f, C(0.70f, 0.62f, 0.54f), 0.92f, 6f, 0.40f);
+        private static readonly LightMood WinterLight = L(C(0.82f, 0.90f, 1.00f), 1.05f, C(0.72f, 0.84f, 1.00f), 2.20f, C(0.58f, 0.64f, 0.76f), 0.98f, 3f, 0.36f);
+        private static readonly LightMood SpringLight = L(C(1.00f, 0.96f, 0.88f), 1.20f, C(0.86f, 0.93f, 1.00f), 2.35f, C(0.68f, 0.72f, 0.76f), 1.10f, 6f, 0.38f);
+        private static readonly LightMood SummerLight = L(C(1.00f, 0.95f, 0.84f), 1.30f, C(1.00f, 0.96f, 0.86f), 2.50f, C(0.72f, 0.73f, 0.72f), 1.18f, 7f, 0.40f);
+        private static readonly LightMood AutumnLight = L(C(1.00f, 0.85f, 0.66f), 1.10f, C(1.00f, 0.80f, 0.58f), 2.15f, C(0.70f, 0.62f, 0.54f), 1.05f, 6f, 0.40f);
 
         private static LightMood L(Color key, float keyI, Color window, float windowI, Color ambient, float ambientI, float saturation, float bloom)
         {
@@ -469,38 +469,38 @@ namespace PCExpert
         {
             LightMood lm = GetLightMood(season);
 
-            Color keyCol = Color.Lerp(new Color(0.56f, 0.68f, 1f), lm.key, dayAmt);
-            float keyI = Mathf.Lerp(0.24f, lm.keyI, dayAmt);
+            Color keyCol = Color.Lerp(new Color(0.58f, 0.70f, 1f), lm.key, dayAmt);
+            float keyI = Mathf.Lerp(0.28f, lm.keyI, dayAmt);
             keyCol = Color.Lerp(keyCol, new Color(1f, 0.60f, 0.38f), warm);
-            keyI = Mathf.Lerp(keyI, 0.60f, warm);
+            keyI = Mathf.Lerp(keyI, 0.62f, warm);
             SetLight(_v.keyLight, keyCol, keyI);
 
-            Color winCol = Color.Lerp(new Color(0.42f, 0.60f, 1f), lm.window, dayAmt);
-            float winI = Mathf.Lerp(0.85f, lm.windowI, dayAmt);
+            Color winCol = Color.Lerp(new Color(0.46f, 0.64f, 1f), lm.window, dayAmt);
+            float winI = Mathf.Lerp(0.95f, lm.windowI, dayAmt);
             winCol = Color.Lerp(winCol, new Color(1f, 0.58f, 0.36f), warm);
-            winI = Mathf.Lerp(winI, 1.45f, warm);
+            winI = Mathf.Lerp(winI, 1.50f, warm);
             SetLight(_v.windowLight, winCol, winI);
-            if (_v.windowLight != null) _v.windowLight.range = Mathf.Lerp(2.9f, 3.95f, dayAmt) + warm * 0.25f;
+            if (_v.windowLight != null) _v.windowLight.range = Mathf.Lerp(3.3f, 3.95f, dayAmt) + warm * 0.25f;
 
             Color ceilCol = Color.Lerp(new Color(1f, 0.86f, 0.72f), new Color(1f, 0.95f, 0.88f), dayAmt);
-            float ceilI = Mathf.Lerp(1.85f, 0.30f, dayAmt);
+            float ceilI = Mathf.Lerp(2.15f, 0.34f, dayAmt);
             ceilCol = Color.Lerp(ceilCol, new Color(1f, 0.76f, 0.56f), warm);
-            ceilI = Mathf.Lerp(ceilI, 1.15f, warm);
+            ceilI = Mathf.Lerp(ceilI, 1.20f, warm);
             SetLight(_v.ceilingLight, ceilCol, ceilI);
 
             SetLight(_v.bedLight, Color.Lerp(new Color(1f, 0.82f, 0.64f), new Color(1f, 0.92f, 0.82f), dayAmt * 0.4f),
-                Mathf.Lerp(1.05f, 0.30f, dayAmt) + warm * 0.22f);
-            SetLight(_v.mailLight, new Color(1f, 0.76f, 0.5f), Mathf.Lerp(0.50f, 0.20f, dayAmt) + warm * 0.12f);
-            SetLight(_v.lampLight, new Color(1f, 0.74f, 0.48f), Mathf.Lerp(1.0f, 0.45f, dayAmt) + warm * 0.25f);
+                Mathf.Lerp(1.30f, 0.36f, dayAmt) + warm * 0.26f);
+            SetLight(_v.mailLight, new Color(1f, 0.76f, 0.5f), Mathf.Lerp(0.68f, 0.26f, dayAmt) + warm * 0.14f);
+            SetLight(_v.lampLight, new Color(1f, 0.74f, 0.48f), Mathf.Lerp(1.08f, 0.42f, dayAmt) + warm * 0.26f);
 
-            Color fillCol = Color.Lerp(new Color(0.62f, 0.74f, 1f), new Color(0.80f, 0.88f, 1f), dayAmt);
-            SetLight(_v.fillLight, fillCol, Mathf.Lerp(0.58f, lm.keyI * 2.0f, dayAmt));
-            Color frontCol = Color.Lerp(new Color(0.86f, 0.90f, 1f), new Color(1f, 0.97f, 0.93f), dayAmt);
-            float frontI = Mathf.Lerp(0.60f, 1.25f, dayAmt);
-            SetLight(_v.frontFillLight, frontCol, Mathf.Lerp(frontI, 0.65f, warm));
-            SetLight(_v.rimLight, new Color(0.56f, 0.79f, 1f), Mathf.Lerp(0.35f, 0.22f, dayAmt));
+            Color fillCol = Color.Lerp(new Color(0.72f, 0.78f, 0.92f), new Color(0.84f, 0.90f, 1f), dayAmt);
+            SetLight(_v.fillLight, fillCol, Mathf.Lerp(0.88f, lm.keyI * 1.55f, dayAmt));
+            Color frontCol = Color.Lerp(new Color(0.90f, 0.92f, 1f), new Color(1f, 0.97f, 0.93f), dayAmt);
+            float frontI = Mathf.Lerp(0.86f, 1.30f, dayAmt);
+            SetLight(_v.frontFillLight, frontCol, Mathf.Lerp(frontI, 0.68f, warm));
+            SetLight(_v.rimLight, new Color(0.56f, 0.79f, 1f), Mathf.Lerp(0.40f, 0.24f, dayAmt));
 
-            float amb = Mathf.Lerp(0.64f, lm.ambientI, dayAmt) + warm * 0.04f;
+            float amb = Mathf.Lerp(0.86f, lm.ambientI, dayAmt) + warm * 0.04f;
             int bucket = Mathf.RoundToInt(dayAmt * 4f);
             if (RenderSettings.ambientMode == AmbientMode.Skybox)
             {
@@ -516,7 +516,7 @@ namespace PCExpert
                 Color ambCol = Color.Lerp(new Color(0.22f, 0.24f, 0.30f), lm.ambient, dayAmt);
                 RenderSettings.ambientLight = Color.Lerp(ambCol, new Color(0.55f, 0.36f, 0.28f), warm * 0.6f);
             }
-            RenderSettings.reflectionIntensity = Mathf.Lerp(0.78f, 0.90f, dayAmt);
+            RenderSettings.reflectionIntensity = Mathf.Lerp(0.84f, 0.92f, dayAmt);
 
             // Walls catch the daylight: the graphite paint reads lighter and a little cooler/warmer by season.
             Color wallDay, wallDarkDay, ceilDay;
@@ -543,9 +543,9 @@ namespace PCExpert
                     ceilDay = new Color(0.18f, 0.165f, 0.14f);
                     break;
             }
-            SetMatColor(_wallPaintMat, Color.Lerp(new Color(0.235f, 0.228f, 0.22f), wallDay, dayAmt));
-            SetMatColor(_wallDarkMat, Color.Lerp(new Color(0.145f, 0.14f, 0.135f), wallDarkDay, dayAmt));
-            SetMatColor(_ceilingMat, Color.Lerp(new Color(0.105f, 0.102f, 0.10f), ceilDay, dayAmt));
+            SetMatColor(_wallPaintMat, Color.Lerp(new Color(0.275f, 0.268f, 0.258f), wallDay, dayAmt));
+            SetMatColor(_wallDarkMat, Color.Lerp(new Color(0.175f, 0.168f, 0.16f), wallDarkDay, dayAmt));
+            SetMatColor(_ceilingMat, Color.Lerp(new Color(0.14f, 0.135f, 0.13f), ceilDay, dayAmt));
 
             if (_v.colorAdjustments != null)
             {

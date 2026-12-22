@@ -11,12 +11,12 @@ namespace PCExpert
     /// <summary>Runtime-built uGUI: catalog, top/bottom bars, boot terminal, result modal and monitor screen.</summary>
     public class GameUI : MonoBehaviour
     {
-        private enum IconKind { Check, Cross, ChevronLeft, ChevronRight, Close, Bars, Pulse, List, Minimize, Grid }
+        private enum IconKind { Check, Cross, ChevronLeft, ChevronRight, Close, Bars, Pulse, List, Minimize, Grid, Shield }
 
-        private const int OsAppCount = 4;
+        private const int OsAppCount = 5;
         private const int TmRows = 6;
-        private static readonly string[] OsAppNames = { "Мощность", "Стабильность", "Заказ", "Диспетчер задач" };
-        private static readonly IconKind[] OsAppIcons = { IconKind.Bars, IconKind.Pulse, IconKind.List, IconKind.Grid };
+        private static readonly string[] OsAppNames = { "Мощность", "Стабильность", "Заказ", "Диспетчер задач", "Сборка" };
+        private static readonly IconKind[] OsAppIcons = { IconKind.Bars, IconKind.Pulse, IconKind.List, IconKind.Grid, IconKind.Shield };
 
         private class CardWidget
         {
@@ -203,7 +203,8 @@ namespace PCExpert
         private readonly OsAppWidget[] _osStartRows = new OsAppWidget[OsAppCount];
         private readonly OsAppWidget[] _osTaskBtns = new OsAppWidget[OsAppCount];
         private readonly GameObject[] _osAppRoots = new GameObject[OsAppCount];
-        private Text _osPowerLine, _osDeskOrder, _osClock, _startOrderTitle, _startOrderClient;
+        private Text _osPowerLine, _osDeskOrder, _osClock, _startOrderTitle, _startOrderClient, _osWmSeason;
+        private Image _osWall;
         private Image _startBtnBg, _startBtnRing;
         private Button _startBtn;
         private UiButtonFx _startBtnFx;
@@ -220,6 +221,10 @@ namespace PCExpert
         private Text _perfRunLabel;
         private UiButtonFx _perfRunFx;
         private Text _stabBig, _stabTarget, _stabVerdict, _stabTempVal, _stabTempSub, _stabLoadVal, _stabLoadSub, _stabCoolVal, _stabCoolSub, _stabProgressLabel;
+        private Text _stabChartNote;
+        private UiLineGraphic _stabChart;
+        private readonly List<float> _stabChartData = new List<float>();
+        private float _stabChartNextSample;
         private Image _stabProgressFill;
         private Button _stabRunBtn;
         private Image _stabRunBg, _stabRunRing;
@@ -237,6 +242,14 @@ namespace PCExpert
         private readonly Text[] _tmRowGpu = new Text[TmRows];
         private readonly Text[] _tmRowMem = new Text[TmRows];
         private readonly Image[] _tmRowDot = new Image[TmRows];
+
+        // Build Doctor app (8 categories)
+        private static readonly string[] BdCategoryNames = { "Корпус", "Мат. плата", "Процессор", "Кулер", "ОЗУ", "Видеокарта", "Накопитель", "БП" };
+        private readonly Text[] _bdName = new Text[8];
+        private readonly Text[] _bdSpec = new Text[8];
+        private readonly Text[] _bdStatus = new Text[8];
+        private readonly Image[] _bdDot = new Image[8];
+        private Text _bdSummary, _bdSummaryHint;
 
         // business UI: view toggle, walk HUD, shop, apartment, mail, catalog
         private RectTransform _topBarRt, _catalogPanelRt, _bottomBarRt, _viewToggleRoot;
@@ -270,9 +283,10 @@ namespace PCExpert
         private Coroutine _aptAnim;
 
         private Image _resSecondaryBg, _resSecondaryRing;
-        private Text _resSecondaryLabel;
+        private Text _resSecondaryLabel, _resReview;
         private Button _resSecondaryBtn;
         private UiButtonFx _resSecondaryFx;
+        private bool _installUsesSmart;
         private Text _mailEmpty;
 
         // ---------------------------------------------------------------- color helpers
@@ -521,6 +535,16 @@ namespace PCExpert
                     segments.Add(new[] { new Vector2(32f, 16f), new Vector2(32f, 48f) });
                     segments.Add(new[] { new Vector2(16f, 32f), new Vector2(48f, 32f) });
                     break;
+                case IconKind.Shield:
+                    segments.Add(new[] { new Vector2(32f, 11f), new Vector2(13f, 18f) });
+                    segments.Add(new[] { new Vector2(13f, 18f), new Vector2(13f, 33f) });
+                    segments.Add(new[] { new Vector2(13f, 33f), new Vector2(32f, 53f) });
+                    segments.Add(new[] { new Vector2(32f, 53f), new Vector2(51f, 33f) });
+                    segments.Add(new[] { new Vector2(51f, 33f), new Vector2(51f, 18f) });
+                    segments.Add(new[] { new Vector2(51f, 18f), new Vector2(32f, 11f) });
+                    segments.Add(new[] { new Vector2(23f, 31f), new Vector2(29f, 37f) });
+                    segments.Add(new[] { new Vector2(29f, 37f), new Vector2(41f, 25f) });
+                    break;
             }
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.wrapMode = TextureWrapMode.Clamp;
@@ -718,13 +742,14 @@ namespace PCExpert
             PlaceTopLeft(logo.rectTransform, 24f, _mobile ? 38f : 32f, logoSize, logoSize);
             var logoText = MakeText(logo.transform, "LogoText", "PE", _mobile ? 24 : 17, _fontMed, ColAccentInk, TextAnchor.MiddleCenter);
             Stretch(logoText.rectTransform, 0f, 0f, 0f, 0f);
-            var title = MakeText(bar.transform, "Title", "PC Expert", _mobile ? 38 : 22, _fontMed, ColText, TextAnchor.MiddleLeft);
-            PlaceTopLeft(title.rectTransform, _mobile ? 92f : 76f, _mobile ? 40f : 24f, _mobile ? 320f : 240f, _mobile ? 52f : 30f);
+            bool dev = _ctrl != null && _ctrl.IsDevBuild;
+            var title = MakeText(bar.transform, "Title", dev ? "PC Expert · dev" : "PC Expert", _mobile ? 38 : 22, _fontMed, ColText, TextAnchor.MiddleLeft);
+            PlaceTopLeft(title.rectTransform, _mobile ? 92f : 76f, _mobile ? 40f : 24f, _mobile ? 360f : 270f, _mobile ? 52f : 30f);
             title.horizontalOverflow = HorizontalWrapMode.Overflow;
             if (!_mobile)
             {
-                var sub = MakeText(bar.transform, "Subtitle", "Симулятор сборки ПК", 12, _fontReg, ColTextMuted, TextAnchor.MiddleLeft);
-                PlaceTopLeft(sub.rectTransform, 76f, 54f, 240f, 18f);
+                var sub = MakeText(bar.transform, "Subtitle", dev ? "Dev-сборка · симулятор сборки ПК" : "Симулятор сборки ПК", 12, _fontReg, ColTextMuted, TextAnchor.MiddleLeft);
+                PlaceTopLeft(sub.rectTransform, 76f, 54f, 300f, 18f);
                 sub.horizontalOverflow = HorizontalWrapMode.Overflow;
             }
 
@@ -1054,7 +1079,7 @@ namespace PCExpert
 
             _installBtn = MakeLabelButton(bar.transform, "InstallBtn", _control, new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(_mobile ? -404f : -272f, _mobile ? 40f : 32f), new Vector2(_mobile ? 264f : 152f, _mobile ? 96f : 48f),
-                "Установить", _mobile ? 28 : 15, () => _ctrl.InstallSelected(),
+                "Установить", _mobile ? 28 : 15, () => OnInstallOrSmartClicked(),
                 out _installBg, out _installRing, out _installLabel, out _installFx);
 
             _powerBtn = MakeLabelButton(bar.transform, "PowerBtn", _control, new Vector2(1f, 0f), new Vector2(1f, 0f),
@@ -1082,6 +1107,13 @@ namespace PCExpert
             bg.color = enabled ? bgColor : ColCard;
             label.color = enabled ? textColor : ColDisabledText;
             ring.color = enabled ? ringColor : ColHairline;
+        }
+
+        private void OnInstallOrSmartClicked()
+        {
+            if (_ctrl == null) return;
+            if (_installUsesSmart) _ctrl.ExecuteSmartAction();
+            else _ctrl.InstallSelected();
         }
 
         // ---------------------------------------------------------------- toast
@@ -1336,8 +1368,11 @@ namespace PCExpert
         private void UpdateOrdersOverlay()
         {
             if (_ordersRoot == null || !_ordersRoot.activeSelf) return;
+            string ratingText = _ctrl.ReviewsCount > 0
+                ? "рейтинг " + _ctrl.Rating.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') + " · отзывов " + _ctrl.ReviewsCount
+                : "отзывов пока нет";
             _ordersStats.text = "День " + _ctrl.Day + " · заказов в работе " + _ctrl.ActiveOrders.Count + " из " + _ctrl.Apartment.OrderCapacity
-                + " · выполнено " + _ctrl.CompletedCount + " · заработано " + Fmt(_ctrl.Earned) + " ₽";
+                + " · выполнено " + _ctrl.CompletedCount + " · заработано " + Fmt(_ctrl.Earned) + " ₽ · " + ratingText;
             int shown = 0;
             var emails = _ctrl.Emails;
             for (int i = 0; i < _orderCards.Count; i++)
@@ -1459,14 +1494,15 @@ namespace PCExpert
             Place(_osPanel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(ow, oh));
 
             // ---- desktop wallpaper (quiet technical grid)
-            var wall = MakeImage(_osPanel, "Wallpaper", _rect, Hex("#0e0f12"));
+            var wall = MakeImage(_osPanel, "Wallpaper", _rect, Hex("#0e1014"));
+            _osWall = wall;
             wall.rectTransform.anchorMin = new Vector2(0f, 1f);
             wall.rectTransform.anchorMax = new Vector2(1f, 1f);
             wall.rectTransform.pivot = new Vector2(0.5f, 1f);
             wall.rectTransform.anchoredPosition = Vector2.zero;
             wall.rectTransform.sizeDelta = new Vector2(0f, deskH);
             float gridStep = _mobile ? 64f : 48f;
-            Color gridCol = Hex("#eef0f2", 0.03f);
+            Color gridCol = Hex("#eef0f2", 0.028f);
             for (float gx = gridStep; gx < ow; gx += gridStep)
             {
                 var gv = MakeImage(wall.transform, "GridV", _rect, gridCol);
@@ -1477,11 +1513,14 @@ namespace PCExpert
                 var gh = MakeImage(wall.transform, "GridH", _rect, gridCol);
                 PlaceTopLeft(gh.rectTransform, 0f, gy, ow, 1f);
             }
-            var wmBrand = MakeText(wall.transform, "WmBrand", "PC Expert OS", _mobile ? 22 : 13, _fontMed, ColTextMuted, TextAnchor.UpperRight);
+            var wmBrand = MakeText(wall.transform, "WmBrand", "PC Expert OS 2.0", _mobile ? 22 : 13, _fontMed, ColTextMuted, TextAnchor.UpperRight);
             PlaceTopRight(wmBrand.rectTransform, _mobile ? 28f : 24f, _mobile ? 24f : 20f, _mobile ? 620f : 460f, _mobile ? 32f : 20f);
             wmBrand.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _osWmSeason = MakeText(wall.transform, "WmSeason", "", _mobile ? 20 : 12, _mono, ColTextMuted, TextAnchor.UpperRight);
+            PlaceTopRight(_osWmSeason.rectTransform, _mobile ? 28f : 24f, _mobile ? 58f : 38f, _mobile ? 620f : 460f, _mobile ? 30f : 18f);
+            _osWmSeason.horizontalOverflow = HorizontalWrapMode.Overflow;
             _osDeskOrder = MakeText(wall.transform, "WmOrder", "", _mobile ? 20 : 12, _fontReg, ColTextMuted, TextAnchor.UpperRight);
-            PlaceTopRight(_osDeskOrder.rectTransform, _mobile ? 28f : 24f, _mobile ? 58f : 38f, _mobile ? 720f : 500f, _mobile ? 30f : 18f);
+            PlaceTopRight(_osDeskOrder.rectTransform, _mobile ? 28f : 24f, _mobile ? 92f : 56f, _mobile ? 720f : 500f, _mobile ? 30f : 18f);
             _osDeskOrder.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // ---- desktop app icons
@@ -1610,15 +1649,67 @@ namespace PCExpert
             var stabBigLabel = MakeText(stabRoot, "BigLabel", "Стабильность под нагрузкой", _mobile ? 22 : 13, _fontReg, ColTextMuted, TextAnchor.MiddleLeft);
             PlaceTopLeft(stabBigLabel.rectTransform, padX, contentTop + (_mobile ? 4f : 8f), innerW, _mobile ? 30f : 18f);
             stabBigLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float stabLeftW = innerW * 0.46f;
             _stabBig = MakeText(stabRoot, "Big", "—", _mobile ? 104 : 64, _mono, ColTextMuted, TextAnchor.MiddleLeft);
             PlaceTopLeft(_stabBig.rectTransform, padX, contentTop + (_mobile ? 30f : 26f), _mobile ? 500f : 340f, _mobile ? 130f : 86f);
             _stabBig.horizontalOverflow = HorizontalWrapMode.Overflow;
             _stabTarget = MakeText(stabRoot, "Target", "норма ≥ 88%", _mobile ? 26 : 15, _fontMed, ColTextSecondary, TextAnchor.MiddleLeft);
-            PlaceTopLeft(_stabTarget.rectTransform, padX + (_mobile ? 380f : 280f), contentTop + (_mobile ? 98f : 78f), innerW - (_mobile ? 380f : 280f), _mobile ? 40f : 24f);
+            PlaceTopLeft(_stabTarget.rectTransform, padX + (_mobile ? 380f : 280f), contentTop + (_mobile ? 98f : 78f), stabLeftW - (_mobile ? 380f : 280f), _mobile ? 40f : 24f);
             _stabTarget.horizontalOverflow = HorizontalWrapMode.Overflow;
             _stabVerdict = MakeText(stabRoot, "Verdict", "", _mobile ? 26 : 16, _fontReg, ColTextSecondary, TextAnchor.MiddleLeft);
-            PlaceTopLeft(_stabVerdict.rectTransform, padX, contentTop + (_mobile ? 176f : 140f), innerW, _mobile ? 72f : 48f);
-            _stabVerdict.horizontalOverflow = HorizontalWrapMode.Overflow;
+            PlaceTopLeft(_stabVerdict.rectTransform, padX, contentTop + (_mobile ? 176f : 140f), stabLeftW, _mobile ? 72f : 52f);
+            _stabVerdict.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            // live temperature chart: one accent line on a muted grid (no fill, no glow)
+            float chartX = padX + stabLeftW + (_mobile ? 24f : 20f);
+            float chartW = padX + innerW - chartX;
+            float chartH = _mobile ? 244f : 204f;
+            var chartPanel = MakeImage(stabRoot, "StabChart", _card, ColBar);
+            PlaceTopLeft(chartPanel.rectTransform, chartX, contentTop + 2f, chartW, chartH);
+            AddRing(chartPanel.transform, _ringCard, ColHairline);
+            var chartCap = MakeText(chartPanel.transform, "Caption", "Температура CPU под нагрузкой", _mobile ? 20 : 13, _fontReg, ColTextSecondary, TextAnchor.MiddleLeft);
+            PlaceTopLeft(chartCap.rectTransform, _mobile ? 20f : 16f, _mobile ? 14f : 12f, chartW * 0.62f, _mobile ? 30f : 20f);
+            chartCap.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _stabChartNote = MakeText(chartPanel.transform, "Note", "ожидает теста", _mobile ? 18 : 12, _mono, ColTextMuted, TextAnchor.MiddleRight);
+            PlaceTopRight(_stabChartNote.rectTransform, _mobile ? 20f : 16f, _mobile ? 14f : 12f, chartW * 0.32f, _mobile ? 28f : 20f);
+            _stabChartNote.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var chartPlot = NewRect("Plot", chartPanel.transform);
+            chartPlot.anchorMin = Vector2.zero;
+            chartPlot.anchorMax = Vector2.one;
+            chartPlot.offsetMin = new Vector2(_mobile ? 22f : 16f, _mobile ? 20f : 14f);
+            chartPlot.offsetMax = new Vector2(-(_mobile ? 22f : 16f), -(_mobile ? 56f : 42f));
+            for (int gi = 1; gi < 4; gi++)
+            {
+                float gf = gi * 0.25f;
+                var gl = MakeImage(chartPlot.transform, "Grid_" + gi, _rect, ColHairline);
+                gl.rectTransform.anchorMin = new Vector2(0f, gf);
+                gl.rectTransform.anchorMax = new Vector2(1f, gf);
+                gl.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                gl.rectTransform.anchoredPosition = Vector2.zero;
+                gl.rectTransform.sizeDelta = new Vector2(0f, 1f);
+            }
+            float thresholdNorm = Mathf.InverseLerp(32f, 95f, 84f);
+            var th = MakeImage(chartPlot.transform, "Threshold", _rect, WithA(ColWarning, 0.42f));
+            th.rectTransform.anchorMin = new Vector2(0f, thresholdNorm);
+            th.rectTransform.anchorMax = new Vector2(1f, thresholdNorm);
+            th.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            th.rectTransform.anchoredPosition = Vector2.zero;
+            th.rectTransform.sizeDelta = new Vector2(0f, 1f);
+            var thLbl = MakeText(chartPanel.transform, "ThresholdLabel", "84 °C", _mobile ? 17 : 11, _mono, ColTextMuted, TextAnchor.MiddleRight);
+            PlaceTopRight(thLbl.rectTransform, _mobile ? 20f : 16f, _mobile ? 40f : 28f, _mobile ? 100f : 70f, _mobile ? 24f : 16f);
+            thLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var graphGo = new GameObject("Line", typeof(RectTransform), typeof(CanvasRenderer));
+            graphGo.transform.SetParent(chartPlot, false);
+            var grt = (RectTransform)graphGo.transform;
+            grt.anchorMin = Vector2.zero; grt.anchorMax = Vector2.one;
+            grt.offsetMin = Vector2.zero; grt.offsetMax = Vector2.zero;
+            _stabChart = graphGo.AddComponent<UiLineGraphic>();
+            _stabChart.raycastTarget = false;
+            _stabChart.thickness = _mobile ? 3.2f : 2.6f;
+            _stabChart.headRadius = _mobile ? 4.2f : 3.2f;
+            _stabChart.color = ColTextMuted;
+            _stabChart.SetFlat(Mathf.InverseLerp(32f, 95f, 38f));
+            _stabChartData.Clear();
 
             var stabStrip = MakeImage(stabRoot, "StabStats", _card, ColBar);
             PlaceTopLeft(stabStrip.rectTransform, padX, stripTop, innerW, stripH);
@@ -1813,12 +1904,55 @@ namespace PCExpert
             PlaceTopLeft(tmNote.rectTransform, padX, tmTableTop + tmTableH + (_mobile ? 18f : 16f), innerW, _mobile ? 30f : 20f);
             tmNote.horizontalOverflow = HorizontalWrapMode.Overflow;
 
+            // ===== APP 4: Build Doctor (8 installed parts + compatibility hints)
+            var bdRoot = NewRect("BuildDoctorApp", wt);
+            Stretch(bdRoot, 0f, 0f, 0f, 0f);
+            _osAppRoots[4] = bdRoot.gameObject;
+            float bdTop = contentTop;
+            _bdSummary = MakeText(bdRoot, "Summary", "Установлено 0 из 8", _mobile ? 46 : 30, _fontMed, ColText, TextAnchor.MiddleLeft);
+            PlaceTopLeft(_bdSummary.rectTransform, padX, bdTop - (_mobile ? 4f : 0f), innerW * 0.62f, _mobile ? 64f : 40f);
+            _bdSummary.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _bdSummaryHint = MakeText(bdRoot, "SummaryHint", "", _mobile ? 22 : 13, _fontReg, ColTextSecondary, TextAnchor.MiddleLeft);
+            PlaceTopLeft(_bdSummaryHint.rectTransform, padX, bdTop + (_mobile ? 64f : 42f), innerW, _mobile ? 32f : 22f);
+            _bdSummaryHint.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float bdGridTop = bdTop + (_mobile ? 112f : 76f);
+            float bdColGap = _mobile ? 20f : 16f;
+            float bdRowH = _mobile ? 118f : 100f;
+            float bdColW = (innerW - bdColGap) * 0.5f;
+            for (int i = 0; i < 8; i++)
+            {
+                int col = i % 2, row = i / 2;
+                float x = padX + col * (bdColW + bdColGap);
+                float top = bdGridTop + row * (bdRowH + 10f);
+                var bc = MakeImage(bdRoot, "BdRow_" + i, _card, ColBar);
+                PlaceTopLeft(bc.rectTransform, x, top, bdColW, bdRowH);
+                AddRing(bc.transform, _ringCard, ColHairline);
+                var cat = MakeText(bc.transform, "Cat", BdCategoryNames[i], _mobile ? 18 : 12, _fontReg, ColTextMuted, TextAnchor.MiddleLeft);
+                PlaceTopLeft(cat.rectTransform, _mobile ? 22f : 16f, _mobile ? 12f : 10f, bdColW * 0.55f, _mobile ? 26f : 18f);
+                cat.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var dot = MakeImage(bc.transform, "Dot", _circle, WithA(ColTextMuted, 0.28f));
+                PlaceTopRight(dot.rectTransform, _mobile ? 22f : 16f, _mobile ? 19f : 15f, _mobile ? 10f : 7f, _mobile ? 10f : 7f);
+                _bdDot[i] = dot;
+                var st = MakeText(bc.transform, "Status", "", _mobile ? 18 : 12, _mono, ColTextMuted, TextAnchor.MiddleRight);
+                PlaceTopRight(st.rectTransform, _mobile ? 42f : 32f, _mobile ? 12f : 10f, bdColW * 0.42f, _mobile ? 26f : 18f);
+                st.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _bdStatus[i] = st;
+                var nm = MakeText(bc.transform, "Name", "Не установлена", _mobile ? 28 : 18, _fontMed, ColTextSecondary, TextAnchor.MiddleLeft);
+                PlaceTopLeft(nm.rectTransform, _mobile ? 22f : 16f, _mobile ? 40f : 32f, bdColW - (_mobile ? 44f : 32f), _mobile ? 38f : 26f);
+                nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _bdName[i] = nm;
+                var bdSpecT = MakeText(bc.transform, "Specs", "", _mobile ? 21 : 13, _fontReg, ColTextSecondary, TextAnchor.MiddleLeft);
+                PlaceTopLeft(bdSpecT.rectTransform, _mobile ? 22f : 16f, _mobile ? 78f : 60f, bdColW - (_mobile ? 44f : 32f), _mobile ? 30f : 22f);
+                bdSpecT.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _bdSpec[i] = bdSpecT;
+            }
+
             for (int i = 0; i < OsAppCount; i++) _osAppRoots[i].SetActive(i == 0);
             AddRing(win.transform, _ringCard, ColHairline);
 
             // ---- Start menu (above the window, below the taskbar)
             float menuW = _mobile ? 560f : 420f;
-            float menuH = _mobile ? 736f : 464f;
+            float menuH = _mobile ? 800f : 532f;
             float sp = _mobile ? 24f : 16f;
             float menuX = _mobile ? 16f : 14f;
             var blockerImg = MakeImage(_osPanel, "StartBlocker", _rect, new Color(0f, 0f, 0f, 0f), true);
@@ -1843,9 +1977,9 @@ namespace PCExpert
             var smApps = MakeText(sm, "AppsLabel", "Приложения", _mobile ? 20 : 12, _fontReg, ColTextMuted, TextAnchor.MiddleLeft);
             PlaceTopLeft(smApps.rectTransform, sp, _mobile ? 170f : 104f, menuW - 2f * sp, _mobile ? 28f : 18f);
             smApps.horizontalOverflow = HorizontalWrapMode.Overflow;
-            float rowTop0 = _mobile ? 210f : 130f;
-            float smRowH = _mobile ? 92f : 56f;
-            float smRowGap = _mobile ? 8f : 6f;
+            float rowTop0 = _mobile ? 206f : 130f;
+            float smRowH = _mobile ? 84f : 56f;
+            float smRowGap = _mobile ? 6f : 6f;
             float smRowW = menuW - 2f * sp;
             for (int i = 0; i < OsAppCount; i++)
             {
@@ -1990,6 +2124,8 @@ namespace PCExpert
         {
             if (_osClock == null) return;
             _osClock.text = _ctrl != null ? _ctrl.ClockText : System.DateTime.Now.ToString("HH:mm");
+            if (_osWmSeason != null && _ctrl != null)
+                _osWmSeason.text = string.IsNullOrEmpty(_ctrl.SeasonName) ? "" : _ctrl.SeasonName + " · " + _ctrl.ClockText;
         }
 
         private void UpdateOsStatic()
@@ -1998,6 +2134,18 @@ namespace PCExpert
             var order = _ctrl.Order;
             var state = _ctrl.State;
             if (_osDeskOrder != null) _osDeskOrder.text = order.Title;
+            if (_osWall != null)
+            {
+                Season s = _ctrl.World != null ? _ctrl.World.CurrentSeason : Season.Winter;
+                // barely-tinted graphite surfaces: the season is read from the world/monitor, not painted over the UI
+                switch (s)
+                {
+                    case Season.Winter: _osWall.color = Hex("#0e1116"); break;
+                    case Season.Spring: _osWall.color = Hex("#0e1211"); break;
+                    case Season.Summer: _osWall.color = Hex("#11120f"); break;
+                    default: _osWall.color = Hex("#12100e"); break;
+                }
+            }
             if (_startOrderTitle != null)
             {
                 _startOrderTitle.text = order.Title;
@@ -2005,6 +2153,58 @@ namespace PCExpert
             }
             if (_osPowerLine != null) _osPowerLine.text = "Питание " + state.TotalPower + " Вт";
             UpdateOsClock();
+            UpdateOsBuildDoctor();
+        }
+
+        private void UpdateOsBuildDoctor()
+        {
+            if (_ctrl == null || _bdSummary == null) return;
+            var st = _ctrl.State;
+            _bdSummary.text = "Установлено " + st.InstalledCount + " из 8";
+            _bdSummary.color = ColText;
+            if (st.IsComplete && st.PsuOk)
+            {
+                _bdSummaryHint.text = "Сборка готова · можно запускать";
+                _bdSummaryHint.color = ColPositive;
+            }
+            else if (st.IsComplete && !st.PsuOk)
+            {
+                _bdSummaryHint.text = "Блок питания не тянет: нужно ≥ " + st.TotalPower + " Вт";
+                _bdSummaryHint.color = ColNegative;
+            }
+            else
+            {
+                string missing = st.MissingText();
+                _bdSummaryHint.text = "Цена " + Fmt(st.TotalPrice) + " ₽ · " + st.TotalPower + " Вт"
+                    + (string.IsNullOrEmpty(missing) ? "" : " · осталось: " + missing);
+                _bdSummaryHint.color = ColTextSecondary;
+            }
+            for (int i = 0; i < Catalog.Categories.Length && i < _bdName.Length; i++)
+            {
+                var cat = Catalog.Categories[i];
+                var p = st.Get(cat);
+                bool psuBad = cat == PartCategory.Psu && p != null && !st.PsuOk;
+                if (p == null)
+                {
+                    _bdName[i].text = "Не установлена";
+                    _bdName[i].color = ColTextMuted;
+                    _bdSpec[i].text = "Ожидает деталь";
+                    _bdSpec[i].color = ColTextMuted;
+                    _bdStatus[i].text = "—";
+                    _bdStatus[i].color = ColTextMuted;
+                    _bdDot[i].color = WithA(ColTextMuted, 0.28f);
+                }
+                else
+                {
+                    _bdName[i].text = p.Name;
+                    _bdName[i].color = ColText;
+                    _bdSpec[i].text = p.Specs + (psuBad ? " · не хватает " + Mathf.Max(0, st.TotalPower - p.PsuWatts) + " Вт" : "");
+                    _bdSpec[i].color = psuBad ? ColNegative : ColTextSecondary;
+                    _bdStatus[i].text = psuBad ? "мало" : "установлено";
+                    _bdStatus[i].color = psuBad ? ColNegative : ColTextMuted;
+                    _bdDot[i].color = psuBad ? ColWarning : ColPositive;
+                }
+            }
         }
 
         private void ToggleStartMenu() { SetStartMenu(!_startOpen); }
@@ -2033,7 +2233,8 @@ namespace PCExpert
             for (int i = 0; i < OsAppCount; i++)
             {
                 bool sel = i == _osApp;
-                bool done = (i == 0 && _perfDone) || (i == 1 && _stabDone);
+                bool buildReady = _ctrl != null && _ctrl.State.IsComplete && _ctrl.State.PsuOk;
+                bool done = (i == 0 && _perfDone) || (i == 1 && _stabDone) || (i == 4 && buildReady);
 
                 var sr = _osStartRows[i];
                 if (sr != null)
@@ -2166,6 +2367,17 @@ namespace PCExpert
                     if (_perfDone && _stabDone) { stateText = "Проверки готовы"; sc = ColPositive; }
                     else { stateText = "Можно сдавать"; sc = ColTextSecondary; }
                     break;
+                case 4:
+                    title = "Сборка";
+                    sub = "Комплектующие и совместимость";
+                    {
+                        var st = _ctrl != null ? _ctrl.State : null;
+                        if (st != null && st.IsComplete && st.PsuOk) { stateText = "Готова к запуску"; sc = ColPositive; }
+                        else if (st != null && st.IsComplete && !st.PsuOk) { stateText = "БП не тянет"; sc = ColWarning; }
+                        else { stateText = st != null ? ("Собрано " + st.InstalledCount + " из 8") : "Нет данных"; sc = ColTextSecondary; }
+                    }
+                    break;
+                case 3:
                 default:
                     title = "Диспетчер задач";
                     sub = "Процессы и нагрузка на железо";
@@ -2259,12 +2471,18 @@ namespace PCExpert
                 _osCheckStabStatus.text = "не проверялось";
                 _osCheckStabStatus.color = ColTextMuted;
             }
+            UpdateOsBuildDoctor();
         }
 
         private static string FmtGb(float gb)
         {
             if (gb <= 0.001f) return "—";
             return gb.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') + " ГБ";
+        }
+
+        private static float ChartTempNorm(float temp)
+        {
+            return Mathf.InverseLerp(32f, 95f, temp);
         }
 
         private void UpdateOsTaskManager()
@@ -2384,6 +2602,22 @@ namespace PCExpert
                 _stabCoolSub.text = "к TDP процессора";
                 _stabProgressLabel.text = "Готово · 100%";
                 SetOsProgress(_stabProgressFill, 1f);
+                if (_stabChart != null)
+                {
+                    _stabChart.color = ColAccent;
+                    if (_stabChartData.Count < 2)
+                    {
+                        _stabChartData.Clear();
+                        _stabChartData.Add(ChartTempNorm(38f));
+                        _stabChartData.Add(ChartTempNorm(m.CpuTemp));
+                    }
+                    _stabChart.SetValues(_stabChartData);
+                }
+                if (_stabChartNote != null)
+                {
+                    _stabChartNote.text = m.CpuTemp + " °C";
+                    _stabChartNote.color = ColTextSecondary;
+                }
             }
             else
             {
@@ -2399,6 +2633,16 @@ namespace PCExpert
                 _stabCoolSub.text = "к TDP процессора";
                 _stabProgressLabel.text = "";
                 SetOsProgress(_stabProgressFill, 0f);
+                if (_stabChart != null)
+                {
+                    _stabChart.color = ColTextMuted;
+                    _stabChart.SetFlat(ChartTempNorm(38f));
+                }
+                if (_stabChartNote != null)
+                {
+                    _stabChartNote.text = _osRunning == 1 ? "замер…" : "ожидает теста";
+                    _stabChartNote.color = ColTextMuted;
+                }
             }
         }
 
@@ -2433,6 +2677,7 @@ namespace PCExpert
             _osToken++;
             _osBusy = false;
             _osRunning = -1;
+            _stabChartData.Clear();
             AudioDirector.StopTestLoop();
         }
 
@@ -2449,11 +2694,13 @@ namespace PCExpert
             _stabMetrics = null;
             if (_osRoot == null) return;
             SetStartMenu(false);
+            _stabChartData.Clear();
             RefreshOsTestViews();
             UpdateOsOrderChecks();
             UpdateOsHeader();
             UpdateOsActionButtons();
             UpdateOsAppSelection();
+            UpdateOsBuildDoctor();
         }
 
         public void ShowOS(bool newSession = false)
@@ -2514,6 +2761,7 @@ namespace PCExpert
             UpdateOsHeader();
             UpdateOsActionButtons();
             UpdateOsAppSelection();
+            UpdateOsBuildDoctor();
             UpdateOsMonitor();
         }
 
@@ -2591,6 +2839,18 @@ namespace PCExpert
             _osBusy = true;
             _osRunning = 1;
             _stabMetrics = PcDiagnostics.MeasureStability(_ctrl.State);
+            _stabChartData.Clear();
+            _stabChartNextSample = 0f;
+            if (_stabChart != null)
+            {
+                _stabChart.color = ColAccent;
+                _stabChart.SetFlat(ChartTempNorm(38f));
+            }
+            if (_stabChartNote != null)
+            {
+                _stabChartNote.text = "38 °C";
+                _stabChartNote.color = ColTextSecondary;
+            }
             _stabBig.text = "100%";
             _stabBig.color = ColText;
             _stabTarget.text = "норма ≥ 88%";
@@ -2620,6 +2880,14 @@ namespace PCExpert
                 _stabLoadVal.text = liveLoad + " %";
                 _stabCoolVal.text = "+" + _stabMetrics.CoolerHeadroomW + " Вт";
                 _stabProgressLabel.text = "Нагрузка 100% · CPU " + liveTemp + " °C · БП " + liveLoad + "%";
+                if (t >= _stabChartNextSample || t >= 1f)
+                {
+                    _stabChartNextSample = t + 0.035f;
+                    _stabChartData.Add(ChartTempNorm(liveTemp));
+                    if (_stabChartData.Count > 140) _stabChartData.RemoveAt(0);
+                    if (_stabChart != null) _stabChart.SetValues(_stabChartData);
+                    if (_stabChartNote != null) _stabChartNote.text = liveTemp + " °C";
+                }
                 yield return null;
             }
             if (token != _osToken) yield break;
@@ -2759,6 +3027,10 @@ namespace PCExpert
             _resPayment = MakeText(panel, "Payment", "", 16, _fontMed, ColPositive, TextAnchor.MiddleCenter);
             Place(_resPayment.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -390f), new Vector2(744f, 24f));
             _resPayment.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _resReview = MakeText(panel, "Review", "", 14, _fontReg, ColTextSecondary, TextAnchor.MiddleCenter);
+            Place(_resReview.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -440f), new Vector2(680f, 56f));
+            _resReview.lineSpacing = 1.12f;
+            _resReview.gameObject.SetActive(false);
 
             // secondary + primary actions
             _resSecondaryBg = MakeImage(panel, "RestartBtn", _control, ColRaised, true);
@@ -2793,7 +3065,7 @@ namespace PCExpert
             _resultRoot.SetActive(false);
         }
 
-        public void ShowResult(OrderDef order, BuildState state, bool budgetOk, bool scoreOk, bool paidNow, bool alreadyDone, bool hasNextOrder)
+        public void ShowResult(OrderDef order, BuildState state, bool budgetOk, bool scoreOk, bool paidNow, bool alreadyDone, bool hasNextOrder, int reviewStars, string reviewText)
         {
             if (_resultAnim != null) { StopCoroutine(_resultAnim); _resultAnim = null; }
             _resultRoot.SetActive(true);
@@ -2845,7 +3117,18 @@ namespace PCExpert
             float verdictY = -(158f + 56f * labels.Count);
             _resVerdict.rectTransform.anchoredPosition = new Vector2(0f, verdictY);
             _resPayment.rectTransform.anchoredPosition = new Vector2(0f, verdictY - 64f);
-            float panelH = 358f + 56f * labels.Count;
+            bool hasReview = allOk && !string.IsNullOrEmpty(reviewText);
+            if (_resReview != null)
+            {
+                _resReview.gameObject.SetActive(hasReview);
+                if (hasReview)
+                {
+                    _resReview.rectTransform.anchoredPosition = new Vector2(0f, verdictY - 110f);
+                    _resReview.text = "Оценка заказчика: " + reviewStars + " из 5\n«" + reviewText + "»";
+                    _resReview.color = ColTextSecondary;
+                }
+            }
+            float panelH = 358f + 56f * labels.Count + (hasReview ? 82f : 0f);
             _resultPanel.sizeDelta = new Vector2(808f, panelH);
             float targetScale = _mobile ? Mathf.Min(1.50f, 1010f / panelH) : 1f;
             _resultPanel.localScale = Vector3.one * (targetScale * 0.985f);
@@ -3203,18 +3486,40 @@ namespace PCExpert
             var cat = _ctrl.Category;
             bool hasInstalled = state.Has(cat);
             bool installedHere = selPart != null && state.Get(cat) == selPart;
+            bool lockUi = _ctrl.IsBooting;
+            var smart = _ctrl.GetSmartAction();
+            bool smartAvail = !lockUi && smart.Kind != SmartActionKind.None;
+            bool smartIsInstall = smart.Kind == SmartActionKind.InstallPart || smart.Kind == SmartActionKind.ReplacePsu;
 
             if (ao == null)
             {
-                _selName.text = hasPc ? "Нет деталей" : "Стол пуст";
-                _selStatus.text = hasPc ? "Закажите комплектующие в «Закупках»" : "Поставьте ПК на стол или примите заказ в «Почте»";
-                _selStatus.color = ColTextSecondary;
+                if (smartAvail)
+                {
+                    _selName.text = "Следующий шаг";
+                    _selStatus.text = smart.Detail;
+                    _selStatus.color = ColTextSecondary;
+                }
+                else
+                {
+                    _selName.text = hasPc ? "Нет деталей" : "Стол пуст";
+                    _selStatus.text = hasPc ? "Закажите комплектующие в «Закупках»" : "Поставьте ПК на стол или примите заказ в «Почте»";
+                    _selStatus.color = ColTextSecondary;
+                }
             }
             else if (selPart == null)
             {
-                _selName.text = "Деталь не выбрана";
-                _selStatus.text = hasInstalled ? "В категории установлена деталь" : "В этой категории нет деталей на складе";
-                _selStatus.color = ColTextSecondary;
+                if (smartAvail)
+                {
+                    _selName.text = "Следующий шаг";
+                    _selStatus.text = smart.Detail;
+                    _selStatus.color = ColTextSecondary;
+                }
+                else
+                {
+                    _selName.text = "Деталь не выбрана";
+                    _selStatus.text = hasInstalled ? "В категории установлена деталь" : "В этой категории нет деталей на складе";
+                    _selStatus.color = ColTextSecondary;
+                }
             }
             else
             {
@@ -3238,18 +3543,38 @@ namespace PCExpert
                 }
             }
 
-            bool lockUi = _ctrl.IsBooting;
             bool complete = state.IsComplete && state.PsuOk;
             string compatReason;
             bool selCompatible = selPart != null && state.CheckCompatibility(selPart, out compatReason);
             bool canInstall = !lockUi && hasOrder && selPart != null && !installedHere && selCompatible;
-            _installLabel.text = installedHere ? "Установлено" : (hasInstalled ? "Заменить" : "Вставить в ПК");
-            bool installPrimary = canInstall && !complete;
-            ApplyButtonStyle(_installBtn, _installFx, _installBg, _installRing, _installLabel, canInstall,
-                installPrimary ? ColText : ColRaised,
-                installPrimary ? ColInk : ColText,
-                installPrimary ? ColClear : ColHairlineStrong,
-                installPrimary ? ColInk : Color.white);
+            bool useSmart = !canInstall && smartAvail;
+            _installUsesSmart = useSmart;
+            if (canInstall)
+            {
+                _installLabel.text = hasInstalled ? "Заменить" : "Вставить в ПК";
+                bool installPrimary = !complete;
+                ApplyButtonStyle(_installBtn, _installFx, _installBg, _installRing, _installLabel, true,
+                    installPrimary ? ColText : ColRaised,
+                    installPrimary ? ColInk : ColText,
+                    installPrimary ? ColClear : ColHairlineStrong,
+                    installPrimary ? ColInk : Color.white);
+            }
+            else if (useSmart)
+            {
+                _installLabel.text = smart.Label;
+                bool smartPrimary = smartIsInstall || smart.Kind == SmartActionKind.OpenMail || smart.Kind == SmartActionKind.OpenShop || smart.Kind == SmartActionKind.BringPcToDesk;
+                ApplyButtonStyle(_installBtn, _installFx, _installBg, _installRing, _installLabel, true,
+                    smartPrimary ? ColText : ColRaised,
+                    smartPrimary ? ColInk : ColText,
+                    smartPrimary ? ColClear : ColHairlineStrong,
+                    smartPrimary ? ColInk : Color.white);
+            }
+            else
+            {
+                _installLabel.text = installedHere ? "Установлено" : (hasInstalled ? "Заменить" : "Вставить в ПК");
+                ApplyButtonStyle(_installBtn, _installFx, _installBg, _installRing, _installLabel, false,
+                    ColCard, ColDisabledText, ColHairline, Color.white);
+            }
 
             bool canRemove = !lockUi && hasOrder && hasInstalled;
             ApplyButtonStyle(_removeBtn, _removeFx, _removeBg, _removeRing, _removeLabel, canRemove,

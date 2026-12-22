@@ -159,7 +159,8 @@ namespace PCExpert
                 Color c;
                 ColorUtility.TryParseHtmlString(cols[i], out c);
                 var m = Palette.CreateLit("ShelfBox" + i, c * 0.85f, 0.05f, 0.45f);
-                CreateBox("ShelfBox_" + i, _roomRoot, new Vector3(0.02f + i * 0.155f, 1.66f + 0.018f + 0.07f, backZ - 0.11f), new Vector3(0.13f, 0.14f + (i % 2) * 0.04f, 0.14f), m);
+                float bh = 0.14f + (i % 2) * 0.04f;
+                CreateBox("ShelfBox_" + i, _roomRoot, new Vector3(0.07f + i * 0.098f, 1.6775f + bh * 0.5f, backZ - 0.105f), new Vector3(0.088f, bh, 0.14f), m);
             }
 
             // ceiling light panel (soft glow)
@@ -288,13 +289,12 @@ namespace PCExpert
             // multimeter on desk, left-front of the PC
             PlaceProp("retro_multimeter", new Vector3(-0.66f, DeskTopY, 0.02f), 28f, 0.55f);
             // office chair to the left of the desk (mostly behind the catalog panel)
-            PlaceProp("modern_arm_chair_01", new Vector3(-1.32f, 0f, -0.28f), 98f, 0.92f);
-            // toolbox on floor to the right-front of the desk
-            PlaceProp("metal_toolbox", new Vector3(1.18f, 0f, -0.10f), -32f, 0.9f);
+            PlaceProp("modern_arm_chair_01", new Vector3(-1.46f, 0f, -0.40f), 98f, 0.92f);
+            // toolbox on floor to the right-front of the desk (clear of the desk edge)
+            PlaceProp("metal_toolbox", new Vector3(1.26f, 0f, -0.10f), -32f, 0.9f);
             // tool chest on floor left-back
             PlaceProp("metal_tool_chest", new Vector3(-1.42f, 0f, 0.05f), 28f, 1f);
-            // PCB decor leaning on the shelf
-            PlaceProp("circuit_board", new Vector3(-0.62f, 1.68f, 0.50f), 0f, 0.78f, Quaternion.Euler(-10f, 0f, 0f));
+            // The loose circuit board used to overlap the shelf's seasonal decor; it is not placed on the shelf.
         }
 
         // ------------------------------------------------------------------ peripherals
@@ -459,20 +459,20 @@ namespace PCExpert
             }
             CreatePrim(PrimitiveType.Cylinder, "BedShelfPlantPot", _roomRoot, new Vector3(1.97f, 1.675f, -0.84f), new Vector3(0.11f, 0.075f, 0.11f), potMat);
             CreatePrim(PrimitiveType.Sphere, "BedShelfPlantLeaves", _roomRoot, new Vector3(1.97f, 1.86f, -0.84f), new Vector3(0.20f, 0.20f, 0.20f), leafMat);
-            // curtain rod and pleated curtains
-            CreateBox("CurtainRod", _roomRoot, new Vector3(2.03f, 2.575f, -1.28f), new Vector3(0.045f, 0.032f, 1.72f), metal);
-            CreatePrim(PrimitiveType.Sphere, "CurtainFinialA", _roomRoot, new Vector3(2.03f, 2.575f, -2.14f), Vector3.one * 0.07f, metal);
-            CreatePrim(PrimitiveType.Sphere, "CurtainFinialB", _roomRoot, new Vector3(2.03f, 2.575f, -0.42f), Vector3.one * 0.07f, metal);
+            // curtain rod and pleated curtains, hung in front of the frame with clear separation (no clipping)
+            CreateBox("CurtainRod", _roomRoot, new Vector3(1.972f, 2.575f, -1.28f), new Vector3(0.045f, 0.032f, 1.72f), metal);
+            CreatePrim(PrimitiveType.Sphere, "CurtainFinialA", _roomRoot, new Vector3(1.972f, 2.575f, -2.14f), Vector3.one * 0.07f, metal);
+            CreatePrim(PrimitiveType.Sphere, "CurtainFinialB", _roomRoot, new Vector3(1.972f, 2.575f, -0.42f), Vector3.one * 0.07f, metal);
             var curtainMat = Palette.CreateLit("CurtainFabric", new Color(0.27f, 0.19f, 0.13f), 0f, 0.22f);
             var curtainFold = Palette.CreateLit("CurtainFabricFold", new Color(0.19f, 0.13f, 0.09f), 0f, 0.20f);
-            float[] leftZ = { -2.09f, -2.02f, -1.95f };
-            float[] rightZ = { -0.65f, -0.58f, -0.51f };
+            float[] leftZ = { -2.075f, -2.005f, -1.935f };
+            float[] rightZ = { -0.625f, -0.555f, -0.485f };
             for (int i = 0; i < 3; i++)
             {
                 var cm = (i % 2 == 0) ? curtainFold : curtainMat;
-                float cx = (i % 2 == 0) ? 2.04f : 2.016f;
-                CreateBox("CurtainL_" + i, _roomRoot, new Vector3(cx, 2.08f, leftZ[i]), new Vector3(0.05f, 0.96f, 0.078f), cm);
-                CreateBox("CurtainR_" + i, _roomRoot, new Vector3(cx, 2.08f, rightZ[i]), new Vector3(0.05f, 0.96f, 0.078f), cm);
+                float cx = (i % 2 == 0) ? 1.946f : 1.974f;
+                CreateBox("CurtainL_" + i, _roomRoot, new Vector3(cx, 2.08f, leftZ[i]), new Vector3(0.036f, 0.96f, 0.078f), cm);
+                CreateBox("CurtainR_" + i, _roomRoot, new Vector3(cx, 2.08f, rightZ[i]), new Vector3(0.036f, 0.96f, 0.078f), cm);
             }
 
             // mail desk on the left-front side
@@ -481,17 +481,17 @@ namespace PCExpert
                 for (int iz = 0; iz < 2; iz++)
                     CreateBox("MailDeskLeg_" + ix + iz, _roomRoot, new Vector3(-1.99f + ix * 0.78f, 0.37f, -1.44f + iz * 0.52f),
                         new Vector3(0.05f, 0.74f, 0.05f), metal);
-            CreateBox("MailDrawer", _roomRoot, new Vector3(-1.40f, 0.58f, -1.18f), new Vector3(0.34f, 0.28f, 0.52f), woodDark);
+            CreateBox("MailDrawer", _roomRoot, new Vector3(-1.40f, 0.5975f, -1.18f), new Vector3(0.34f, 0.28f, 0.52f), woodDark);
             CreateBox("MailDrawerHandle", _roomRoot, new Vector3(-1.225f, 0.62f, -1.18f), new Vector3(0.018f, 0.02f, 0.18f), metal);
             CreateBox("MailLaptopBase", _roomRoot, new Vector3(-1.64f, 0.793f, -1.18f), new Vector3(0.26f, 0.018f, 0.38f), metal);
             var lid = CreateBox("MailLaptopLid", _roomRoot, new Vector3(-1.75f, 0.895f, -1.18f), new Vector3(0.018f, 0.24f, 0.38f), metal);
             lid.transform.rotation = Quaternion.Euler(0f, 0f, 12f);
             var screen = CreateBox("MailLaptopScreen", _roomRoot, new Vector3(-1.736f, 0.892f, -1.18f), new Vector3(0.008f, 0.195f, 0.33f), screenMat);
             screen.transform.rotation = Quaternion.Euler(0f, 0f, 12f);
-            CreateBox("MailKeyboard", _roomRoot, new Vector3(-1.48f, 0.806f, -1.18f), new Vector3(0.095f, 0.012f, 0.30f), woodDark);
-            CreateBox("MailNotebook", _roomRoot, new Vector3(-1.54f, 0.79f, -0.96f), new Vector3(0.20f, 0.018f, 0.15f), paper);
-            CreatePrim(PrimitiveType.Cylinder, "MailMug", _roomRoot, new Vector3(-1.40f, 0.815f, -0.98f), new Vector3(0.055f, 0.045f, 0.055f), paper);
-            CreateBox("MailLampArm", _roomRoot, new Vector3(-1.96f, 0.96f, -1.34f), new Vector3(0.025f, 0.38f, 0.025f), metal);
+            CreateBox("MailKeyboard", _roomRoot, new Vector3(-1.44f, 0.7885f, -1.18f), new Vector3(0.095f, 0.012f, 0.30f), woodDark);
+            CreateBox("MailNotebook", _roomRoot, new Vector3(-1.54f, 0.7915f, -0.96f), new Vector3(0.20f, 0.018f, 0.15f), paper);
+            CreatePrim(PrimitiveType.Cylinder, "MailMug", _roomRoot, new Vector3(-1.37f, 0.8275f, -0.98f), new Vector3(0.055f, 0.045f, 0.055f), paper);
+            CreateBox("MailLampArm", _roomRoot, new Vector3(-1.96f, 0.971f, -1.34f), new Vector3(0.025f, 0.38f, 0.025f), metal);
             CreateBox("MailLampHead", _roomRoot, new Vector3(-1.86f, 1.14f, -1.34f), new Vector3(0.22f, 0.035f, 0.10f), metal);
             CreateBox("MailLampBulb", _roomRoot, new Vector3(-1.78f, 1.115f, -1.34f), new Vector3(0.10f, 0.015f, 0.07f), warmLightMat);
             CreateBox("MailStoolSeat", _roomRoot, new Vector3(-0.96f, 0.45f, -1.18f), new Vector3(0.38f, 0.06f, 0.38f), wood);
@@ -500,8 +500,9 @@ namespace PCExpert
             for (int i = 0; i < 4; i++)
             {
                 var bm = Palette.CreateLit("MailBook" + i, bookCols[i % bookCols.Length], 0f, 0.3f);
-                CreateBox("MailBook_" + i, _roomRoot, new Vector3(-1.95f, 1.60f, -1.50f + i * 0.085f),
-                    new Vector3(0.11f, 0.16f + (i % 3) * 0.025f, 0.055f), bm);
+                float mh = 0.16f + (i % 3) * 0.025f;
+                CreateBox("MailBook_" + i, _roomRoot, new Vector3(-1.985f, 1.52f + mh * 0.5f, -1.50f + i * 0.085f),
+                    new Vector3(0.11f, mh, 0.055f), bm);
             }
             CreateBox("MailPinFrame", _roomRoot, new Vector3(-2.03f, 1.96f, -1.18f), new Vector3(0.03f, 0.50f, 0.66f), woodDark);
             CreateBox("MailPinBoard", _roomRoot, new Vector3(-2.008f, 1.96f, -1.18f), new Vector3(0.012f, 0.42f, 0.58f), artOchre);
@@ -509,12 +510,12 @@ namespace PCExpert
             // storage / delivery corner on the left-front
             CreateBox("StockCabinet", _roomRoot, new Vector3(-1.62f, 0.36f, -2.05f), new Vector3(0.86f, 0.72f, 0.46f), woodDark);
             CreateBox("StockTop", _roomRoot, new Vector3(-1.62f, 0.735f, -2.05f), new Vector3(0.90f, 0.035f, 0.50f), wood);
-            CreateBox("StockBoxA", _roomRoot, new Vector3(-1.82f, 0.85f, -2.06f), new Vector3(0.26f, 0.20f, 0.28f), cardboard);
-            CreateBox("StockBoxB", _roomRoot, new Vector3(-1.48f, 0.83f, -2.02f), new Vector3(0.24f, 0.16f, 0.24f), cardboard2);
+            CreateBox("StockBoxA", _roomRoot, new Vector3(-1.82f, 0.8525f, -2.06f), new Vector3(0.26f, 0.20f, 0.28f), cardboard);
+            CreateBox("StockBoxB", _roomRoot, new Vector3(-1.48f, 0.8325f, -2.02f), new Vector3(0.24f, 0.16f, 0.24f), cardboard2);
             CreateBox("StockShelfWall", _roomRoot, new Vector3(-2.015f, 1.78f, -2.05f), new Vector3(0.16f, 0.04f, 0.66f), wood);
             CreateBox("StockShelfBox1", _roomRoot, new Vector3(-1.95f, 1.87f, -2.22f), new Vector3(0.13f, 0.14f, 0.18f), cardboard2);
             CreateBox("StockShelfBox2", _roomRoot, new Vector3(-1.95f, 1.88f, -1.96f), new Vector3(0.13f, 0.16f, 0.20f), cardboard);
-            CreateBox("StockShelfBox3", _roomRoot, new Vector3(-1.95f, 1.85f, -1.72f), new Vector3(0.13f, 0.10f, 0.14f), artTeal);
+            CreateBox("StockShelfBox3", _roomRoot, new Vector3(-1.95f, 1.85f, -1.82f), new Vector3(0.13f, 0.10f, 0.14f), artTeal);
             var anchor = new GameObject("StockAnchor").transform;
             anchor.SetParent(_roomRoot, false);
             anchor.localPosition = new Vector3(-1.58f, 0.76f, -1.93f);
@@ -545,7 +546,7 @@ namespace PCExpert
             CreatePrim(PrimitiveType.Sphere, "PlantBushA", lvl2.transform, new Vector3(1.84f, 0.68f, -0.16f), new Vector3(0.46f, 0.62f, 0.46f), leafMat);
             CreatePrim(PrimitiveType.Sphere, "PlantBushB", lvl2.transform, new Vector3(1.72f, 0.52f, -0.08f), new Vector3(0.32f, 0.38f, 0.32f), leafMat);
             CreatePrim(PrimitiveType.Sphere, "PlantBushC", lvl2.transform, new Vector3(1.95f, 0.56f, -0.23f), new Vector3(0.30f, 0.40f, 0.30f), leafMat);
-            CreateBox("Lvl2BackShelf", lvl2.transform, new Vector3(1.52f, 1.55f, 0.50f), new Vector3(0.62f, 0.04f, 0.16f), wood);
+            CreateBox("Lvl2BackShelf", lvl2.transform, new Vector3(1.52f, 1.55f, 0.49f), new Vector3(0.62f, 0.04f, 0.16f), wood);
             CreateBox("Lvl2ShelfBoxA", lvl2.transform, new Vector3(1.36f, 1.65f, 0.49f), new Vector3(0.16f, 0.16f, 0.12f), artOchre);
             CreateBox("Lvl2ShelfBoxB", lvl2.transform, new Vector3(1.56f, 1.63f, 0.49f), new Vector3(0.14f, 0.12f, 0.12f), artTeal);
             CreateBox("Lvl2ShelfBoxC", lvl2.transform, new Vector3(1.73f, 1.66f, 0.49f), new Vector3(0.12f, 0.18f, 0.12f), cardboard2);
@@ -725,20 +726,20 @@ namespace PCExpert
             var ornCyan = Palette.CreateLit("SeasonOrnCyan", new Color(0.35f, 0.82f, 0.95f), 0.1f, 0.45f, 1.8f);
             var bulb = Palette.CreateLit("SeasonBulbWarm", new Color(1f, 0.76f, 0.42f), 0f, 0.3f, 2.3f);
 
-            float tx = -0.66f, tz = 0.47f, top = 1.6775f;
+            float tx = -0.66f, tz = 0.443f, top = 1.6775f;
             CreatePrim(PrimitiveType.Cylinder, "TreeTrunk", p, new Vector3(tx, top + 0.04f, tz), new Vector3(0.042f, 0.04f, 0.042f), trunk);
-            CreateCone("TreeTier1", p, new Vector3(tx, top + 0.06f, tz), 0.125f, 0.17f, pine);
-            CreateCone("TreeTier2", p, new Vector3(tx, top + 0.16f, tz), 0.10f, 0.15f, pine);
-            CreateCone("TreeTier3", p, new Vector3(tx, top + 0.25f, tz), 0.075f, 0.13f, pine);
+            CreateCone("TreeTier1", p, new Vector3(tx, top + 0.06f, tz), 0.112f, 0.17f, pine);
+            CreateCone("TreeTier2", p, new Vector3(tx, top + 0.16f, tz), 0.095f, 0.15f, pine);
+            CreateCone("TreeTier3", p, new Vector3(tx, top + 0.25f, tz), 0.070f, 0.13f, pine);
             CreatePrim(PrimitiveType.Sphere, "TreeStar", p, new Vector3(tx, top + 0.395f, tz), Vector3.one * 0.052f, star);
 
-            CreatePrim(PrimitiveType.Sphere, "TreeOrn1", p, new Vector3(-0.66f, 1.772f, 0.372f), Vector3.one * 0.032f, ornRed);
-            CreatePrim(PrimitiveType.Sphere, "TreeOrn2", p, new Vector3(-0.603f, 1.790f, 0.405f), Vector3.one * 0.030f, ornGold);
-            CreatePrim(PrimitiveType.Sphere, "TreeOrn3", p, new Vector3(-0.720f, 1.800f, 0.418f), Vector3.one * 0.030f, ornCyan);
-            CreatePrim(PrimitiveType.Sphere, "TreeOrn4", p, new Vector3(-0.66f, 1.875f, 0.392f), Vector3.one * 0.030f, ornRed);
-            CreatePrim(PrimitiveType.Sphere, "TreeOrn5", p, new Vector3(-0.600f, 1.930f, 0.429f), Vector3.one * 0.028f, ornGold);
-            CreatePrim(PrimitiveType.Sphere, "TreeOrn6", p, new Vector3(-0.708f, 1.910f, 0.448f), Vector3.one * 0.028f, ornRed);
-            CreatePrim(PrimitiveType.Sphere, "TreeOrn7", p, new Vector3(-0.66f, 1.985f, 0.425f), Vector3.one * 0.027f, ornCyan);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn1", p, new Vector3(-0.66f, 1.772f, 0.350f), Vector3.one * 0.032f, ornRed);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn2", p, new Vector3(-0.603f, 1.790f, 0.378f), Vector3.one * 0.030f, ornGold);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn3", p, new Vector3(-0.720f, 1.800f, 0.392f), Vector3.one * 0.030f, ornCyan);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn4", p, new Vector3(-0.66f, 1.875f, 0.370f), Vector3.one * 0.030f, ornRed);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn5", p, new Vector3(-0.600f, 1.930f, 0.402f), Vector3.one * 0.028f, ornGold);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn6", p, new Vector3(-0.708f, 1.910f, 0.430f), Vector3.one * 0.028f, ornRed);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn7", p, new Vector3(-0.66f, 1.985f, 0.398f), Vector3.one * 0.027f, ornCyan);
 
             // warm garland under the front edge of the floating shelf
             for (int i = 0; i < 10; i++)
