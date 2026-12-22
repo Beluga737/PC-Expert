@@ -196,7 +196,7 @@ namespace PCExpert
         private int _osToken, _osApp, _osRunning = -1;
         private bool _osBusy, _perfDone, _stabDone, _windowVisible = true, _startOpen;
         private readonly bool[] _osOpened = new bool[OsAppCount];
-        private float _osUiNext;
+        private float _osUiNext, _worldUiNext;
         private PerfMetrics _perfMetrics;
         private StabilityMetrics _stabMetrics;
         private readonly OsDesktopIcon[] _osDeskIcons = new OsDesktopIcon[OsAppCount];
@@ -351,6 +351,11 @@ namespace PCExpert
             {
                 _lastW = Screen.width; _lastH = Screen.height;
                 _scaler.matchWidthOrHeight = (Screen.width / (float)Mathf.Max(1, Screen.height) >= 16f / 9f) ? 1f : 0f;
+            }
+            if (_ctrl != null && _ctrl.World != null && Time.unscaledTime >= _worldUiNext)
+            {
+                _worldUiNext = Time.unscaledTime + 0.25f;
+                UpdateViewLabels();
             }
             if (_osRoot != null && _osRoot.activeSelf)
             {
@@ -1984,7 +1989,7 @@ namespace PCExpert
         private void UpdateOsClock()
         {
             if (_osClock == null) return;
-            _osClock.text = System.DateTime.Now.ToString("HH:mm");
+            _osClock.text = _ctrl != null ? _ctrl.ClockText : System.DateTime.Now.ToString("HH:mm");
         }
 
         private void UpdateOsStatic()
@@ -2991,6 +2996,27 @@ namespace PCExpert
             Place(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(560f, 18f));
             hint.horizontalOverflow = HorizontalWrapMode.Overflow;
             _monOsRoot.SetActive(false);
+
+            // subtle CRT scanlines + glass sheen overlay
+            var glassGo = new GameObject("GlassOverlay", typeof(RectTransform));
+            var glassRt = (RectTransform)glassGo.transform;
+            glassRt.SetParent(rt, false);
+            Stretch(glassRt, 0f, 0f, 0f, 0f);
+            var glassImg = glassGo.AddComponent<Image>();
+            glassImg.sprite = _rect;
+            glassImg.color = Color.white;
+            glassImg.raycastTarget = false;
+            var overlayShader = Resources.Load<Shader>("Shaders/MonitorOverlay");
+            if (overlayShader != null)
+            {
+                var glassMat = new Material(overlayShader);
+                glassMat.SetFloat("_ScanlineCount", 176f);
+                glassMat.SetFloat("_ScanlineIntensity", 0.07f);
+                glassMat.SetFloat("_Sheen", 0.045f);
+                glassMat.SetFloat("_Vignette", 0.28f);
+                glassImg.material = glassMat;
+            }
+            else glassGo.SetActive(false);
         }
 
         private void SetMonitorOsMode(bool on)
@@ -3279,9 +3305,10 @@ namespace PCExpert
         {
             if (_ctrl == null) return;
             string money = Fmt(_ctrl.Cash) + " ₽";
-            if (_viewInfoText != null) _viewInfoText.text = "День " + _ctrl.Day + " · " + money;
+            string world = "День " + _ctrl.Day + " · " + _ctrl.ClockText + " · " + _ctrl.SeasonName;
+            if (_viewInfoText != null) _viewInfoText.text = world + " · " + money;
             if (_walkInfoText != null)
-                _walkInfoText.text = "День " + _ctrl.Day + " · " + money + " · " + _ctrl.Apartment.Name
+                _walkInfoText.text = world + " · " + money + " · " + _ctrl.Apartment.Name
                     + " · заказов " + _ctrl.ActiveOrders.Count + "/" + _ctrl.Apartment.OrderCapacity
                     + " · ПК " + _ctrl.PcUnits.Count + "/" + _ctrl.Apartment.PcCapacity;
             if (_walkHintText != null)

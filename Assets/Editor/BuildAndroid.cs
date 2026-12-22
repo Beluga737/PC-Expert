@@ -17,8 +17,8 @@ public static class BuildAndroid
         PlayerSettings.companyName = "Beluga";
         PlayerSettings.productName = "PC Expert";
         PlayerSettings.SetApplicationIdentifier(nb, "com.beluga.pcexpert");
-        PlayerSettings.bundleVersion = "0.4.0";
-        PlayerSettings.Android.bundleVersionCode = 4;
+        PlayerSettings.bundleVersion = "0.5.0";
+        PlayerSettings.Android.bundleVersionCode = 5;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToPortrait = false;
         PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;

@@ -25,6 +25,8 @@ namespace PCExpert
         private static readonly Dictionary<string, Material> Cache = new Dictionary<string, Material>();
         private static readonly List<LedEntry> Leds = new List<LedEntry>();
         private static Shader _lit;
+        private static Shader _rgb;
+        private static float _ledPower = 0.05f;
         private static bool _init;
 
         private static void Add(string name, string hex, float metal, float smooth, bool led = false, float glow = 0f)
@@ -45,6 +47,7 @@ namespace PCExpert
                 if (coreMat != null) _lit = coreMat.shader;
             }
             if (_lit == null) _lit = Shader.Find("Standard");
+            _rgb = Resources.Load<Shader>("Shaders/RGBFlow");
 
             Add("MetalBlack", "#1b1f28", 0.82f, 0.52f);
             Add("MetalDark", "#2b313b", 0.80f, 0.56f);
@@ -105,6 +108,17 @@ namespace PCExpert
             if (!Specs.TryGetValue(rawName, out spec))
                 spec = new MatSpec { color = new Color(0.5f, 0.52f, 0.56f), metal = 0.1f, smooth = 0.4f, led = false };
 
+            if (spec.led && _rgb != null)
+            {
+                m = new Material(_rgb);
+                m.name = rawName;
+                m.SetColor("_BaseColor", spec.color);
+                m.SetFloat("_Power", _ledPower);
+                Leds.Add(new LedEntry { mat = m, color = spec.color });
+                Cache[rawName] = m;
+                return m;
+            }
+
             m = new Material(_lit);
             m.name = rawName;
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", spec.color);
@@ -114,7 +128,7 @@ namespace PCExpert
             {
                 m.EnableKeyword("_EMISSION");
                 if (m.HasProperty("_Emission")) m.SetFloat("_Emission", 1f);
-                m.SetColor("_EmissionColor", spec.color * 0.08f);
+                m.SetColor("_EmissionColor", spec.color * _ledPower);
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
                 Leds.Add(new LedEntry { mat = m, color = spec.color });
             }
@@ -132,8 +146,19 @@ namespace PCExpert
         /// <summary>Sets emission brightness for every LED material (0 = off, ~2.5 = powered & glowing).</summary>
         public static void SetLedPower(float intensity)
         {
+            _ledPower = intensity;
             for (int i = 0; i < Leds.Count; i++)
-                Leds[i].mat.SetColor("_EmissionColor", Leds[i].color * intensity);
+            {
+                if (Leds[i].mat.HasProperty("_Power"))
+                {
+                    Leds[i].mat.SetFloat("_Power", intensity);
+                    Leds[i].mat.SetColor("_BaseColor", Leds[i].color);
+                }
+                else if (Leds[i].mat.HasProperty("_EmissionColor"))
+                {
+                    Leds[i].mat.SetColor("_EmissionColor", Leds[i].color * intensity);
+                }
+            }
         }
 
         /// <summary>Replaces all materials on renderers with palette materials keyed by the source material name.</summary>

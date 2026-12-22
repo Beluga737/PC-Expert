@@ -23,6 +23,10 @@ namespace PCExpert
         public bool WalkMode { get { return _walkMode; } }
         public string WalkPrompt { get; private set; }
         public bool HasWalkTarget { get { return _walkTargetKind != 0; } }
+        public WorldCycle World { get { return _cycle; } }
+        public string ClockText { get { return _cycle != null ? _cycle.ClockText : "--:--"; } }
+        public string SeasonName { get { return _cycle != null ? _cycle.SeasonName : ""; } }
+        public string DayPhaseName { get { return _cycle != null ? _cycle.PhaseName : ""; } }
 
         public ApartmentTier Apartment { get { return Apartments.Tiers[Mathf.Clamp(ApartmentLevel, 0, Apartments.Tiers.Length - 1)]; } }
         public List<EmailOffer> Emails { get { return _emails; } }
@@ -40,6 +44,7 @@ namespace PCExpert
 
         // ------------------------------------------------------------ private state
         private WorkshopContext _ctx;
+        private WorldCycle _cycle;
         private GameUI _ui;
         private RoomWalker _walker;
         private OrbitCamera _orbit;
@@ -76,6 +81,8 @@ namespace PCExpert
             Category = PartCategory.Case;
 
             _ctx = WorkshopBuilder.Build();
+            _cycle = gameObject.AddComponent<WorldCycle>();
+            _cycle.Init(_ctx);
             _roomRoot = GameObject.Find("Workshop") != null ? GameObject.Find("Workshop").transform : null;
             _stockBoxesRoot = _ctx.StockAnchor;
             _boxMats = new[]
@@ -805,6 +812,7 @@ namespace PCExpert
             if (_ui != null) _ui.CloseAllOverlaysForSleep();
             if (Powered || IsBooting) PowerOffInternal();
             Day++;
+            if (_cycle != null) _cycle.ResetToMorning();
 
             int delivered = 0, expiredOrders = 0, expiredEmails = 0, newEmails = 0;
             for (int i = 0; i < _active.Count; i++)

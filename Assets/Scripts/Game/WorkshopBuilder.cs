@@ -14,6 +14,7 @@ namespace PCExpert
         public Transform StockAnchor;
         public Vector3[] FloorPcSlots;
         public GameObject DecorLevel2, DecorLevel3;
+        public WorldVisuals Visuals;
     }
 
     /// <summary>Builds the workshop room, workbench, props, lighting and post-processing at runtime.</summary>
@@ -27,6 +28,7 @@ namespace PCExpert
         private static readonly Dictionary<string, Material> PropMats = new Dictionary<string, Material>();
         private static Material _woodMat, _wallMat, _wallDarkMat, _ceilingMat, _trimMat, _floorDarkMat;
         private static Transform _roomRoot;
+        private static Mesh _unitCone;
 
         public static WorkshopContext Build()
         {
@@ -38,6 +40,7 @@ namespace PCExpert
             BuildProps();
 
             var ctx = new WorkshopContext();
+            ctx.Visuals = new WorldVisuals();
             var rigGo = new GameObject("RigRoot");
             rigGo.transform.position = RigPosition;
             rigGo.transform.rotation = Quaternion.identity;
@@ -45,8 +48,8 @@ namespace PCExpert
 
             BuildPeripherals(ctx);
             BuildApartmentDetails(ctx);
-            SetupLights();
-            ctx.Cam = SetupCamera();
+            SetupLights(ctx);
+            ctx.Cam = SetupCamera(ctx);
             return ctx;
         }
 
@@ -107,17 +110,24 @@ namespace PCExpert
 
             float halfW = 2.1f, backZ = 0.57f, frontZ = -2.4f, ceilY = 2.7f;
 
-            // floor planks
+            // procedural oak plank floor (one mesh, shader-generated planks and grain)
             CreateBox("FloorBase", _roomRoot, new Vector3(0f, -0.04f, (backZ + frontZ) * 0.5f), new Vector3(halfW * 2f + 0.4f, 0.04f, backZ - frontZ + 0.3f), _floorDarkMat);
-            int rows = 13;
-            float zStart = backZ - 0.05f;
-            Color[] tones = { new Color(0.36f, 0.25f, 0.17f), new Color(0.40f, 0.28f, 0.19f), new Color(0.33f, 0.235f, 0.165f) };
-            for (int i = 0; i < rows; i++)
+            Material floorMat = CreateShaderMaterial("FloorWood", m =>
             {
-                var mat = Palette.CreateLit("FloorPlank" + i, tones[i % tones.Length], 0f, 0.3f);
-                float z = zStart - i * 0.165f - 0.08f;
-                CreateBox("FloorPlank_" + i, _roomRoot, new Vector3(0f, -0.015f, z), new Vector3(halfW * 2f + 0.4f, 0.03f, 0.161f), mat);
-            }
+                m.SetColor("_ColorA", new Color(0.53f, 0.35f, 0.21f));
+                m.SetColor("_ColorB", new Color(0.30f, 0.19f, 0.11f));
+                m.SetColor("_ColorC", new Color(0.43f, 0.27f, 0.15f));
+                m.SetColor("_SeamColor", new Color(0.06f, 0.045f, 0.035f));
+                m.SetFloat("_PlankWidth", 0.17f);
+                m.SetFloat("_BoardLength", 1.25f);
+                m.SetFloat("_Smoothness", 0.58f);
+                m.SetFloat("_Metallic", 0f);
+                m.SetFloat("_GrainScale", 1f);
+            });
+            if (floorMat == null)
+                floorMat = Palette.CreateLit("FloorFallback", new Color(0.36f, 0.25f, 0.17f), 0f, 0.3f);
+            CreateBox("FloorPlanks", _roomRoot, new Vector3(0f, -0.012f, (backZ + frontZ) * 0.5f),
+                new Vector3(halfW * 2f + 0.4f, 0.026f, backZ - frontZ + 0.12f), floorMat);
 
             // walls
             CreateBox("WallBack", _roomRoot, new Vector3(0f, ceilY * 0.5f, backZ + 0.06f), new Vector3(halfW * 2f + 0.5f, ceilY + 0.2f, 0.12f), _wallMat);
@@ -342,6 +352,16 @@ namespace PCExpert
             return go;
         }
 
+        private static Material CreateShaderMaterial(string shaderName, System.Action<Material> setup)
+        {
+            var sh = Resources.Load<Shader>("Shaders/" + shaderName);
+            if (sh == null) return null;
+            var m = new Material(sh);
+            m.name = shaderName;
+            if (setup != null) setup(m);
+            return m;
+        }
+
         private static void BuildApartmentDetails(WorkshopContext ctx)
         {
             ctx.FloorPcSlots = new[]
@@ -359,7 +379,6 @@ namespace PCExpert
             var blanket = Palette.CreateLit("BedBlanket", new Color(0.16f, 0.25f, 0.29f), 0f, 0.20f);
             var pillow = Palette.CreateLit("BedPillow", new Color(0.82f, 0.79f, 0.72f), 0f, 0.20f);
             var rugOuter = Palette.CreateLit("RugOuter", new Color(0.11f, 0.13f, 0.16f), 0f, 0.12f);
-            var rugInner = Palette.CreateLit("RugInner", new Color(0.19f, 0.21f, 0.24f), 0f, 0.12f);
             var cardboard = Palette.CreateLit("Cardboard", new Color(0.45f, 0.33f, 0.22f), 0f, 0.28f);
             var cardboard2 = Palette.CreateLit("Cardboard2", new Color(0.37f, 0.28f, 0.20f), 0f, 0.28f);
             var paper = Palette.CreateLit("Paper", new Color(0.80f, 0.78f, 0.72f), 0f, 0.25f);
@@ -376,9 +395,28 @@ namespace PCExpert
                 new Color(0.22f, 0.34f, 0.32f), new Color(0.50f, 0.43f, 0.30f)
             };
 
-            // rug in the middle of the room
-            CreateBox("RugOuter", _roomRoot, new Vector3(0f, 0.014f, -1.18f), new Vector3(1.62f, 0.012f, 1.12f), rugOuter);
-            CreateBox("RugInner", _roomRoot, new Vector3(0f, 0.021f, -1.18f), new Vector3(1.40f, 0.008f, 0.90f), rugInner);
+            // woven kilim rug in the middle of the room (procedural shader)
+            var tasselMat = Palette.CreateLit("RugTassel", new Color(0.60f, 0.50f, 0.34f), 0f, 0.08f);
+            Material rugMat = CreateShaderMaterial("RugKilim", m =>
+            {
+                m.SetColor("_FieldColor", new Color(0.068f, 0.078f, 0.085f));
+                m.SetColor("_BorderColor", new Color(0.48f, 0.31f, 0.135f));
+                m.SetColor("_AccentA", new Color(0.16f, 0.35f, 0.37f));
+                m.SetColor("_AccentB", new Color(0.50f, 0.21f, 0.14f));
+                m.SetColor("_Cream", new Color(0.69f, 0.62f, 0.48f));
+                m.SetVector("_RugSize", new Vector4(1.66f, 1.16f, 0f, 0f));
+                m.SetVector("_RugCenter", new Vector4(0f, -1.18f, 0f, 0f));
+                m.SetFloat("_Smoothness", 0.06f);
+            });
+            if (rugMat == null) rugMat = rugOuter;
+            CreateBox("Rug", _roomRoot, new Vector3(0f, 0.006f, -1.18f), new Vector3(1.66f, 0.010f, 1.16f), rugMat);
+            // short tassels on the two ends
+            for (int i = 0; i < 12; i++)
+            {
+                float tz = -1.68f + i * 0.09f;
+                CreateBox("RugTasselA_" + i, _roomRoot, new Vector3(-0.86f, 0.006f, tz), new Vector3(0.07f, 0.008f, 0.018f), tasselMat);
+                CreateBox("RugTasselB_" + i, _roomRoot, new Vector3(0.86f, 0.006f, tz), new Vector3(0.07f, 0.008f, 0.018f), tasselMat);
+            }
 
             // bed on the right-front side
             CreateBox("BedFrame", _roomRoot, new Vector3(1.56f, 0.16f, -1.34f), new Vector3(0.94f, 0.30f, 1.76f), woodDark);
@@ -386,19 +424,56 @@ namespace PCExpert
             CreateBox("BedMattress", _roomRoot, new Vector3(1.56f, 0.40f, -1.34f), new Vector3(0.88f, 0.18f, 1.68f), fabric);
             CreateBox("BedBlanket", _roomRoot, new Vector3(1.56f, 0.505f, -1.03f), new Vector3(0.90f, 0.055f, 1.04f), blanket);
             CreateBox("BedPillow", _roomRoot, new Vector3(1.56f, 0.535f, -1.96f), new Vector3(0.58f, 0.10f, 0.34f), pillow);
-            CreateBox("BedShelf", _roomRoot, new Vector3(1.99f, 1.48f, -1.30f), new Vector3(0.18f, 0.04f, 1.12f), wood);
-            for (int i = 0; i < 5; i++)
+            // dynamic day/sunset/night window whose seasonal scene is driven by WorldCycle
+            Material winMat = CreateShaderMaterial("NightWindow", m =>
             {
-                var bm = Palette.CreateLit("BedBook" + i, bookCols[i % bookCols.Length], 0f, 0.3f);
-                CreateBox("BedBook_" + i, _roomRoot, new Vector3(1.93f, 1.585f + (i % 2) * 0.02f, -1.74f + i * 0.11f),
-                    new Vector3(0.12f, 0.17f + (i % 2) * 0.035f, 0.075f), bm);
+                m.SetFloat("_Aspect", 1.54f);
+            });
+            ctx.Visuals.windowMaterial = winMat;
+            if (winMat != null)
+            {
+                var wq = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                var wqCol = wq.GetComponent<Collider>();
+                if (wqCol != null) Object.Destroy(wqCol);
+                wq.name = "NightWindow";
+                wq.transform.SetParent(_roomRoot, false);
+                wq.transform.localPosition = new Vector3(2.072f, 2.07f, -1.28f);
+                wq.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                wq.transform.localScale = new Vector3(1.20f, 0.78f, 1f);
+                wq.GetComponent<Renderer>().sharedMaterial = winMat;
             }
-            CreatePrim(PrimitiveType.Cylinder, "BedShelfPlantPot", _roomRoot, new Vector3(1.94f, 1.58f, -0.92f), new Vector3(0.11f, 0.075f, 0.11f), potMat);
-            CreatePrim(PrimitiveType.Sphere, "BedShelfPlantLeaves", _roomRoot, new Vector3(1.94f, 1.74f, -0.92f), new Vector3(0.20f, 0.18f, 0.20f), leafMat);
-            CreateBox("WallArtR1Frame", _roomRoot, new Vector3(2.025f, 1.98f, -1.08f), new Vector3(0.035f, 0.48f, 0.36f), woodDark);
-            CreateBox("WallArtR1", _roomRoot, new Vector3(2.002f, 1.98f, -1.08f), new Vector3(0.012f, 0.40f, 0.28f), artTeal);
-            CreateBox("WallArtR2Frame", _roomRoot, new Vector3(2.025f, 1.96f, -1.54f), new Vector3(0.035f, 0.36f, 0.28f), woodDark);
-            CreateBox("WallArtR2", _roomRoot, new Vector3(2.002f, 1.96f, -1.54f), new Vector3(0.012f, 0.28f, 0.20f), artOchre);
+            CreateBox("WindowFrameTop", _roomRoot, new Vector3(2.045f, 2.515f, -1.28f), new Vector3(0.08f, 0.07f, 1.36f), woodDark);
+            CreateBox("WindowFrameBottom", _roomRoot, new Vector3(2.045f, 1.63f, -1.28f), new Vector3(0.08f, 0.06f, 1.36f), woodDark);
+            CreateBox("WindowFrameL", _roomRoot, new Vector3(2.045f, 2.07f, -1.935f), new Vector3(0.08f, 0.88f, 0.07f), woodDark);
+            CreateBox("WindowFrameR", _roomRoot, new Vector3(2.045f, 2.07f, -0.625f), new Vector3(0.08f, 0.88f, 0.07f), woodDark);
+            CreateBox("WindowMullionV", _roomRoot, new Vector3(2.052f, 2.07f, -1.28f), new Vector3(0.06f, 0.84f, 0.034f), woodDark);
+            CreateBox("WindowMullionH", _roomRoot, new Vector3(2.052f, 2.07f, -1.28f), new Vector3(0.06f, 0.034f, 1.24f), woodDark);
+            CreateBox("WindowSill", _roomRoot, new Vector3(2.02f, 1.58f, -1.28f), new Vector3(0.20f, 0.04f, 1.42f), wood);
+            // books and a small plant sitting on the deep sill, kept to the edges so the city stays visible
+            for (int i = 0; i < 3; i++)
+            {
+                var bm = Palette.CreateLit("BedBook" + i, bookCols[(i + 1) % bookCols.Length], 0f, 0.3f);
+                float bh = 0.15f + (i % 2) * 0.032f;
+                CreateBox("BedBook_" + i, _roomRoot, new Vector3(1.985f, 1.602f + bh * 0.5f, -1.79f + i * 0.10f),
+                    new Vector3(0.12f, bh, 0.072f), bm);
+            }
+            CreatePrim(PrimitiveType.Cylinder, "BedShelfPlantPot", _roomRoot, new Vector3(1.97f, 1.675f, -0.84f), new Vector3(0.11f, 0.075f, 0.11f), potMat);
+            CreatePrim(PrimitiveType.Sphere, "BedShelfPlantLeaves", _roomRoot, new Vector3(1.97f, 1.86f, -0.84f), new Vector3(0.20f, 0.20f, 0.20f), leafMat);
+            // curtain rod and pleated curtains
+            CreateBox("CurtainRod", _roomRoot, new Vector3(2.03f, 2.575f, -1.28f), new Vector3(0.045f, 0.032f, 1.72f), metal);
+            CreatePrim(PrimitiveType.Sphere, "CurtainFinialA", _roomRoot, new Vector3(2.03f, 2.575f, -2.14f), Vector3.one * 0.07f, metal);
+            CreatePrim(PrimitiveType.Sphere, "CurtainFinialB", _roomRoot, new Vector3(2.03f, 2.575f, -0.42f), Vector3.one * 0.07f, metal);
+            var curtainMat = Palette.CreateLit("CurtainFabric", new Color(0.27f, 0.19f, 0.13f), 0f, 0.22f);
+            var curtainFold = Palette.CreateLit("CurtainFabricFold", new Color(0.19f, 0.13f, 0.09f), 0f, 0.20f);
+            float[] leftZ = { -2.09f, -2.02f, -1.95f };
+            float[] rightZ = { -0.65f, -0.58f, -0.51f };
+            for (int i = 0; i < 3; i++)
+            {
+                var cm = (i % 2 == 0) ? curtainFold : curtainMat;
+                float cx = (i % 2 == 0) ? 2.04f : 2.016f;
+                CreateBox("CurtainL_" + i, _roomRoot, new Vector3(cx, 2.08f, leftZ[i]), new Vector3(0.05f, 0.96f, 0.078f), cm);
+                CreateBox("CurtainR_" + i, _roomRoot, new Vector3(cx, 2.08f, rightZ[i]), new Vector3(0.05f, 0.96f, 0.078f), cm);
+            }
 
             // mail desk on the left-front side
             CreateBox("MailDeskTop", _roomRoot, new Vector3(-1.60f, 0.76f, -1.18f), new Vector3(0.92f, 0.045f, 0.64f), wood);
@@ -448,8 +523,18 @@ namespace PCExpert
             // back wall clock and print
             CreatePrim(PrimitiveType.Cylinder, "WallClockRim", _roomRoot, new Vector3(1.15f, 1.98f, 0.548f), new Vector3(0.26f, 0.018f, 0.26f), metal, Quaternion.Euler(90f, 0f, 0f));
             CreatePrim(PrimitiveType.Cylinder, "WallClockFace", _roomRoot, new Vector3(1.15f, 1.98f, 0.527f), new Vector3(0.22f, 0.008f, 0.22f), paper, Quaternion.Euler(90f, 0f, 0f));
-            CreateBox("WallClockHandH", _roomRoot, new Vector3(1.18f, 1.985f, 0.515f), new Vector3(0.085f, 0.014f, 0.008f), metal);
-            CreateBox("WallClockHandV", _roomRoot, new Vector3(1.15f, 2.02f, 0.515f), new Vector3(0.014f, 0.10f, 0.008f), metal);
+            var clockPivot = new GameObject("WallClockPivot").transform;
+            clockPivot.SetParent(_roomRoot, false);
+            clockPivot.localPosition = new Vector3(1.15f, 1.98f, 0.514f);
+            var hourPivot = new GameObject("HourHandPivot").transform;
+            hourPivot.SetParent(clockPivot, false);
+            CreateBox("WallClockHandH", hourPivot, new Vector3(0f, 0.036f, 0f), new Vector3(0.018f, 0.088f, 0.007f), metal);
+            var minPivot = new GameObject("MinuteHandPivot").transform;
+            minPivot.SetParent(clockPivot, false);
+            CreateBox("WallClockHandM", minPivot, new Vector3(0f, 0.050f, -0.004f), new Vector3(0.012f, 0.118f, 0.006f), metal);
+            CreatePrim(PrimitiveType.Sphere, "WallClockHub", clockPivot, new Vector3(0f, 0f, -0.008f), Vector3.one * 0.03f, metal);
+            ctx.Visuals.clockHourHand = hourPivot;
+            ctx.Visuals.clockMinuteHand = minPivot;
             CreateBox("BackArtFrame", _roomRoot, new Vector3(-1.48f, 1.92f, 0.548f), new Vector3(0.46f, 0.58f, 0.03f), woodDark);
             CreateBox("BackArtPanel", _roomRoot, new Vector3(-1.48f, 1.92f, 0.530f), new Vector3(0.37f, 0.49f, 0.010f), artPlum);
 
@@ -490,6 +575,8 @@ namespace PCExpert
             lvl2.SetActive(false);
             lvl3.SetActive(false);
 
+            BuildSeasonDecor(ctx);
+
             var mailLightGo = new GameObject("Mail Desk Light");
             mailLightGo.transform.SetParent(_roomRoot, false);
             mailLightGo.transform.position = new Vector3(-1.70f, 1.25f, -1.12f);
@@ -519,6 +606,226 @@ namespace PCExpert
             bedLight.intensity = 1.0f;
             bedLight.range = 3.4f;
             bedLight.shadows = LightShadows.None;
+
+            var winLightGo = new GameObject("Window Light");
+            winLightGo.transform.SetParent(_roomRoot, false);
+            winLightGo.transform.position = new Vector3(1.68f, 2.0f, -1.28f);
+            var winLight = winLightGo.AddComponent<Light>();
+            winLight.type = LightType.Point;
+            winLight.color = new Color(0.42f, 0.60f, 1.0f);
+            winLight.intensity = 0.85f;
+            winLight.range = 2.9f;
+            winLight.shadows = LightShadows.None;
+
+            ctx.Visuals.mailLight = mailLight;
+            ctx.Visuals.ceilingLight = ceilLight;
+            ctx.Visuals.bedLight = bedLight;
+            ctx.Visuals.windowLight = winLight;
+        }
+
+        // ------------------------------------------------------------------ seasonal decor
+        private static Mesh UnitConeMesh()
+        {
+            if (_unitCone != null) return _unitCone;
+            const int seg = 16;
+            var verts = new List<Vector3>();
+            var norms = new List<Vector3>();
+            var tris = new List<int>();
+            for (int i = 0; i < seg; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / seg;
+                float a1 = (i + 1) * Mathf.PI * 2f / seg;
+                Vector3 p0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0));
+                Vector3 p1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
+                Vector3 tip = new Vector3(0f, 1f, 0f);
+                Vector3 outward = p0 + p1;
+                Vector3 n = Vector3.Cross(p1 - p0, tip - p0).normalized;
+                if (Vector3.Dot(n, outward) < 0f) n = -n;
+                bool flip = Vector3.Dot(Vector3.Cross(p1 - p0, tip - p0), outward) < 0f;
+                for (int side = 0; side < 2; side++)
+                {
+                    int b = verts.Count;
+                    verts.Add(p0); verts.Add(p1); verts.Add(tip);
+                    norms.Add(n); norms.Add(n); norms.Add(n);
+                    bool reverse = flip ^ (side == 1);
+                    if (reverse) { tris.Add(b); tris.Add(b + 2); tris.Add(b + 1); }
+                    else { tris.Add(b); tris.Add(b + 1); tris.Add(b + 2); }
+                }
+            }
+            var mesh = new Mesh();
+            mesh.name = "UnitCone";
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            _unitCone = mesh;
+            return mesh;
+        }
+
+        private static GameObject CreateCone(string name, Transform parent, Vector3 basePos, float radius, float height, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = basePos;
+            go.transform.localScale = new Vector3(radius, height, radius);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = UnitConeMesh();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.On;
+            mr.receiveShadows = true;
+            return go;
+        }
+
+        private static void BuildSeasonCushion(Transform parent, string key, Color baseCol, Color trimCol)
+        {
+            var baseMat = Palette.CreateLit("SeasonCushion" + key, baseCol, 0f, 0.22f);
+            var trimMat = Palette.CreateLit("SeasonCushionTrim" + key, trimCol, 0f, 0.24f);
+            var cushion = CreateBox("Cushion" + key, parent, new Vector3(1.62f, 0.592f, -1.82f), new Vector3(0.34f, 0.09f, 0.25f), baseMat);
+            cushion.transform.localRotation = Quaternion.Euler(0f, 5f, 0f);
+            var trim = CreateBox("CushionTrim" + key, parent, new Vector3(1.62f, 0.640f, -1.82f), new Vector3(0.27f, 0.010f, 0.18f), trimMat);
+            trim.transform.localRotation = Quaternion.Euler(0f, 5f, 0f);
+        }
+
+        private static void BuildSeasonDecor(WorkshopContext ctx)
+        {
+            var winter = new GameObject("SeasonDecor_Winter");
+            winter.transform.SetParent(_roomRoot, false);
+            BuildWinterDecor(winter.transform);
+
+            var spring = new GameObject("SeasonDecor_Spring");
+            spring.transform.SetParent(_roomRoot, false);
+            BuildSpringDecor(spring.transform);
+
+            var summer = new GameObject("SeasonDecor_Summer");
+            summer.transform.SetParent(_roomRoot, false);
+            BuildSummerDecor(summer.transform);
+
+            var autumn = new GameObject("SeasonDecor_Autumn");
+            autumn.transform.SetParent(_roomRoot, false);
+            BuildAutumnDecor(autumn.transform);
+
+            ctx.Visuals.seasonRoots[(int)Season.Winter] = winter;
+            ctx.Visuals.seasonRoots[(int)Season.Spring] = spring;
+            ctx.Visuals.seasonRoots[(int)Season.Summer] = summer;
+            ctx.Visuals.seasonRoots[(int)Season.Autumn] = autumn;
+            winter.SetActive(false);
+            spring.SetActive(false);
+            summer.SetActive(false);
+            autumn.SetActive(false);
+        }
+
+        private static void BuildWinterDecor(Transform p)
+        {
+            var trunk = Palette.CreateLit("SeasonTreeTrunk", new Color(0.19f, 0.12f, 0.07f), 0f, 0.25f);
+            var pine = Palette.CreateLit("SeasonTreePine", new Color(0.06f, 0.24f, 0.15f), 0f, 0.28f);
+            var star = Palette.CreateLit("SeasonTreeStar", new Color(1f, 0.82f, 0.45f), 0f, 0.3f, 2.8f);
+            var ornRed = Palette.CreateLit("SeasonOrnRed", new Color(1f, 0.30f, 0.25f), 0.1f, 0.45f, 1.9f);
+            var ornGold = Palette.CreateLit("SeasonOrnGold", new Color(1f, 0.74f, 0.32f), 0.2f, 0.45f, 1.8f);
+            var ornCyan = Palette.CreateLit("SeasonOrnCyan", new Color(0.35f, 0.82f, 0.95f), 0.1f, 0.45f, 1.8f);
+            var bulb = Palette.CreateLit("SeasonBulbWarm", new Color(1f, 0.76f, 0.42f), 0f, 0.3f, 2.3f);
+
+            float tx = -0.66f, tz = 0.47f, top = 1.6775f;
+            CreatePrim(PrimitiveType.Cylinder, "TreeTrunk", p, new Vector3(tx, top + 0.04f, tz), new Vector3(0.042f, 0.04f, 0.042f), trunk);
+            CreateCone("TreeTier1", p, new Vector3(tx, top + 0.06f, tz), 0.125f, 0.17f, pine);
+            CreateCone("TreeTier2", p, new Vector3(tx, top + 0.16f, tz), 0.10f, 0.15f, pine);
+            CreateCone("TreeTier3", p, new Vector3(tx, top + 0.25f, tz), 0.075f, 0.13f, pine);
+            CreatePrim(PrimitiveType.Sphere, "TreeStar", p, new Vector3(tx, top + 0.395f, tz), Vector3.one * 0.052f, star);
+
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn1", p, new Vector3(-0.66f, 1.772f, 0.372f), Vector3.one * 0.032f, ornRed);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn2", p, new Vector3(-0.603f, 1.790f, 0.405f), Vector3.one * 0.030f, ornGold);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn3", p, new Vector3(-0.720f, 1.800f, 0.418f), Vector3.one * 0.030f, ornCyan);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn4", p, new Vector3(-0.66f, 1.875f, 0.392f), Vector3.one * 0.030f, ornRed);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn5", p, new Vector3(-0.600f, 1.930f, 0.429f), Vector3.one * 0.028f, ornGold);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn6", p, new Vector3(-0.708f, 1.910f, 0.448f), Vector3.one * 0.028f, ornRed);
+            CreatePrim(PrimitiveType.Sphere, "TreeOrn7", p, new Vector3(-0.66f, 1.985f, 0.425f), Vector3.one * 0.027f, ornCyan);
+
+            // warm garland under the front edge of the floating shelf
+            for (int i = 0; i < 10; i++)
+            {
+                float bx = -0.82f + i * 0.138f;
+                float by = 1.628f - 0.008f * Mathf.Abs(Mathf.Sin(i * 1.57f));
+                CreatePrim(PrimitiveType.Sphere, "GarlandBulb_" + i, p, new Vector3(bx, by, 0.356f), Vector3.one * 0.024f, bulb);
+            }
+            CreateBox("GarlandWire", p, new Vector3(-0.20f, 1.640f, 0.362f), new Vector3(1.26f, 0.006f, 0.006f), trunk);
+
+            BuildSeasonCushion(p, "Winter", new Color(0.40f, 0.09f, 0.11f), new Color(0.74f, 0.64f, 0.48f));
+        }
+
+        private static void BuildSpringDecor(Transform p)
+        {
+            var vase = Palette.CreateLit("SeasonVaseSpring", new Color(0.70f, 0.77f, 0.77f), 0f, 0.48f);
+            var stem = Palette.CreateLit("SeasonStem", new Color(0.16f, 0.34f, 0.15f), 0f, 0.28f);
+            var leaf = Palette.CreateLit("SeasonLeaf", new Color(0.20f, 0.42f, 0.20f), 0f, 0.26f);
+            var pink = Palette.CreateLit("SeasonTulipPink", new Color(0.95f, 0.42f, 0.60f), 0f, 0.30f);
+            var yellow = Palette.CreateLit("SeasonTulipYellow", new Color(0.96f, 0.80f, 0.34f), 0f, 0.30f);
+            var coral = Palette.CreateLit("SeasonTulipCoral", new Color(0.95f, 0.52f, 0.40f), 0f, 0.30f);
+
+            float vx = -0.62f, vz = 0.47f, top = 1.6775f;
+            CreatePrim(PrimitiveType.Cylinder, "SpringVase", p, new Vector3(vx, top + 0.075f, vz), new Vector3(0.09f, 0.075f, 0.09f), vase);
+            CreatePrim(PrimitiveType.Cylinder, "SpringVaseNeck", p, new Vector3(vx, top + 0.155f, vz), new Vector3(0.062f, 0.018f, 0.062f), vase);
+
+            CreatePrim(PrimitiveType.Cylinder, "TulipStem1", p, new Vector3(-0.65f, 1.9225f, 0.465f), new Vector3(0.011f, 0.095f, 0.011f), stem);
+            CreatePrim(PrimitiveType.Cylinder, "TulipStem2", p, new Vector3(-0.60f, 1.9125f, 0.482f), new Vector3(0.011f, 0.085f, 0.011f), stem);
+            CreatePrim(PrimitiveType.Cylinder, "TulipStem3", p, new Vector3(-0.55f, 1.9325f, 0.462f), new Vector3(0.011f, 0.105f, 0.011f), stem);
+            CreatePrim(PrimitiveType.Sphere, "TulipHead1", p, new Vector3(-0.65f, 2.045f, 0.465f), new Vector3(0.068f, 0.088f, 0.068f), pink);
+            CreatePrim(PrimitiveType.Sphere, "TulipHead2", p, new Vector3(-0.60f, 2.022f, 0.482f), new Vector3(0.062f, 0.080f, 0.062f), yellow);
+            CreatePrim(PrimitiveType.Sphere, "TulipHead3", p, new Vector3(-0.55f, 2.060f, 0.462f), new Vector3(0.068f, 0.086f, 0.068f), coral);
+            CreatePrim(PrimitiveType.Sphere, "TulipLeaf1", p, new Vector3(-0.60f, 1.865f, 0.452f), new Vector3(0.042f, 0.135f, 0.020f), leaf, Quaternion.Euler(0f, 0f, 28f));
+            CreatePrim(PrimitiveType.Sphere, "TulipLeaf2", p, new Vector3(-0.67f, 1.870f, 0.490f), new Vector3(0.042f, 0.125f, 0.020f), leaf, Quaternion.Euler(0f, 0f, -32f));
+
+            BuildSeasonCushion(p, "Spring", new Color(0.29f, 0.47f, 0.44f), new Color(0.88f, 0.74f, 0.74f));
+        }
+
+        private static void BuildSunflower(Transform p, string key, Vector3 center, float radius, Material petalMat, Material centerMat)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                float ang = i * 36f;
+                float rad = ang * Mathf.Deg2Rad;
+                Vector3 pos = center + new Vector3(Mathf.Cos(rad) * radius * 0.92f, Mathf.Sin(rad) * radius * 0.92f, -0.004f);
+                CreatePrim(PrimitiveType.Sphere, key + "_Petal" + i, p, pos, new Vector3(radius * 0.80f, radius * 0.44f, 0.022f), petalMat, Quaternion.Euler(0f, 0f, ang));
+            }
+            CreatePrim(PrimitiveType.Sphere, key + "_Center", p, center + new Vector3(0f, 0f, -0.010f), new Vector3(radius * 0.92f, radius * 0.92f, 0.045f), centerMat);
+        }
+
+        private static void BuildSummerDecor(Transform p)
+        {
+            var vase = Palette.CreateLit("SeasonVaseSummer", new Color(0.78f, 0.71f, 0.55f), 0f, 0.45f);
+            var stem = Palette.CreateLit("SeasonStem", new Color(0.16f, 0.34f, 0.15f), 0f, 0.28f);
+            var leaf = Palette.CreateLit("SeasonLeaf", new Color(0.20f, 0.42f, 0.20f), 0f, 0.26f);
+            var petal = Palette.CreateLit("SeasonSunflowerPetal", new Color(0.96f, 0.72f, 0.12f), 0f, 0.32f);
+            var center = Palette.CreateLit("SeasonSunflowerCenter", new Color(0.20f, 0.11f, 0.05f), 0f, 0.30f);
+
+            float vx = -0.60f, vz = 0.465f, top = 1.6775f;
+            CreatePrim(PrimitiveType.Cylinder, "SummerVase", p, new Vector3(vx, top + 0.075f, vz), new Vector3(0.085f, 0.075f, 0.085f), vase);
+            CreatePrim(PrimitiveType.Cylinder, "SummerVaseNeck", p, new Vector3(vx, top + 0.155f, vz), new Vector3(0.060f, 0.018f, 0.060f), vase);
+            CreatePrim(PrimitiveType.Cylinder, "SunflowerStem1", p, new Vector3(-0.65f, 1.91f, 0.46f), new Vector3(0.013f, 0.095f, 0.013f), stem);
+            CreatePrim(PrimitiveType.Cylinder, "SunflowerStem2", p, new Vector3(-0.53f, 1.885f, 0.478f), new Vector3(0.012f, 0.078f, 0.012f), stem);
+            BuildSunflower(p, "SunflowerA", new Vector3(-0.65f, 1.975f, 0.46f), 0.074f, petal, center);
+            BuildSunflower(p, "SunflowerB", new Vector3(-0.53f, 1.94f, 0.478f), 0.060f, petal, center);
+            CreatePrim(PrimitiveType.Sphere, "SunflowerLeaf1", p, new Vector3(-0.575f, 1.87f, 0.452f), new Vector3(0.046f, 0.14f, 0.020f), leaf, Quaternion.Euler(0f, 0f, 24f));
+            CreatePrim(PrimitiveType.Sphere, "SunflowerLeaf2", p, new Vector3(-0.67f, 1.875f, 0.488f), new Vector3(0.044f, 0.13f, 0.020f), leaf, Quaternion.Euler(0f, 0f, -30f));
+
+            BuildSeasonCushion(p, "Summer", new Color(0.82f, 0.63f, 0.22f), new Color(0.62f, 0.78f, 0.80f));
+        }
+
+        private static void BuildAutumnDecor(Transform p)
+        {
+            var orange = Palette.CreateLit("SeasonPumpkinOrange", new Color(0.82f, 0.35f, 0.08f), 0f, 0.30f);
+            var pale = Palette.CreateLit("SeasonPumpkinPale", new Color(0.78f, 0.60f, 0.38f), 0f, 0.28f);
+            var deep = Palette.CreateLit("SeasonPumpkinDeep", new Color(0.68f, 0.25f, 0.06f), 0f, 0.30f);
+            var stem = Palette.CreateLit("SeasonPumpkinStem", new Color(0.24f, 0.22f, 0.10f), 0f, 0.25f);
+
+            float top = 1.6775f;
+            CreatePrim(PrimitiveType.Sphere, "PumpkinA", p, new Vector3(-0.68f, top + 0.075f, 0.47f), new Vector3(0.17f, 0.15f, 0.16f), orange);
+            CreatePrim(PrimitiveType.Cylinder, "PumpkinStemA", p, new Vector3(-0.68f, top + 0.165f, 0.47f), new Vector3(0.024f, 0.03f, 0.024f), stem);
+            CreatePrim(PrimitiveType.Sphere, "PumpkinB", p, new Vector3(-0.49f, top + 0.045f, 0.455f), new Vector3(0.115f, 0.09f, 0.11f), pale);
+            CreatePrim(PrimitiveType.Cylinder, "PumpkinStemB", p, new Vector3(-0.49f, top + 0.103f, 0.455f), new Vector3(0.017f, 0.022f, 0.017f), stem);
+            CreatePrim(PrimitiveType.Sphere, "PumpkinSill", p, new Vector3(1.98f, 1.655f, -1.36f), new Vector3(0.14f, 0.11f, 0.14f), deep);
+            CreatePrim(PrimitiveType.Cylinder, "PumpkinStemSill", p, new Vector3(1.98f, 1.73f, -1.36f), new Vector3(0.02f, 0.026f, 0.02f), stem);
+
+            BuildSeasonCushion(p, "Autumn", new Color(0.62f, 0.29f, 0.11f), new Color(0.80f, 0.67f, 0.44f));
         }
 
         public static void SetApartmentLevel(WorkshopContext ctx, int level)
@@ -529,7 +836,7 @@ namespace PCExpert
         }
 
         // ------------------------------------------------------------------ lighting / camera
-        private static void SetupLights()
+        private static void SetupLights(WorkshopContext ctx)
         {
             var keyGo = new GameObject("Key Light (Directional)");
             keyGo.transform.SetParent(_roomRoot, false);
@@ -585,9 +892,15 @@ namespace PCExpert
             front.intensity = 0.60f;
             front.range = 3.0f;
             front.shadows = LightShadows.None;
+
+            ctx.Visuals.keyLight = key;
+            ctx.Visuals.lampLight = lamp;
+            ctx.Visuals.fillLight = fill;
+            ctx.Visuals.rimLight = rim;
+            ctx.Visuals.frontFillLight = front;
         }
 
-        private static Camera SetupCamera()
+        private static Camera SetupCamera(WorkshopContext ctx)
         {
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -616,22 +929,30 @@ namespace PCExpert
             vol.sharedProfile = profile;
 
             var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(1.0f);
-            bloom.intensity.Override(0.28f);
-            bloom.scatter.Override(0.60f);
+            bloom.threshold.Override(0.9f);
+            bloom.intensity.Override(0.48f);
+            bloom.scatter.Override(0.62f);
             bloom.highQualityFiltering.Override(true);
 
             var tm = profile.Add<Tonemapping>(true);
             tm.mode.Override(TonemappingMode.ACES);
 
             var ca = profile.Add<ColorAdjustments>(true);
-            ca.postExposure.Override(0.0f);
-            ca.contrast.Override(6f);
-            ca.saturation.Override(2f);
+            ca.postExposure.Override(0.05f);
+            ca.contrast.Override(9f);
+            ca.saturation.Override(5f);
 
             var vg = profile.Add<Vignette>(true);
-            vg.intensity.Override(0.24f);
-            vg.smoothness.Override(0.42f);
+            vg.intensity.Override(0.22f);
+            vg.smoothness.Override(0.44f);
+
+            var fg = profile.Add<FilmGrain>(true);
+            fg.type.Override(FilmGrainLookup.Thin1);
+            fg.intensity.Override(0.16f);
+            fg.response.Override(0.8f);
+
+            ctx.Visuals.bloom = bloom;
+            ctx.Visuals.colorAdjustments = ca;
             return cam;
         }
     }
