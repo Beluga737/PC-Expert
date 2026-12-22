@@ -6,6 +6,8 @@
 на экране монитора. Дни сменяются сном, письма и заказы имеют сроки, а улучшение квартиры увеличивает
 вместимость.
 
+> Концепт следующей версии игры: [`Docs/CONCEPT_v0.6.md`](Docs/CONCEPT_v0.6.md) и визуальные материалы в [`Docs/concept/`](Docs/concept/).
+
 ## Запуск
 
 1. Откройте проект `~/Projects/PC Expert` в Unity Hub (или `unity open "~/Projects/PC Expert"`).
@@ -137,6 +139,10 @@
 ## Структура
 
 ```
+Docs/
+  CONCEPT_v0.6.md              — концепт улучшенной игры «Мастерская, которая живёт» (идеи, цикл, дорожная карта)
+  concept/PCExpert_v0.6_hero.png — ключевой концепт-кадр (2560×1440)
+  concept/PCExpert_v0.6_board.png — концепт-борд: тактильная сборка, сезоны, PC Expert OS 2.0 (2560×1440)
 Assets/
   Scenes/Main.unity            — единственная сцена (точка входа GameController)
   Scripts/
